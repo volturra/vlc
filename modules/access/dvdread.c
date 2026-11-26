@@ -122,6 +122,21 @@ int OpenCommonDvdread( vlc_object_t *p_this , dvd_type_t type,
     if (p_demux->out == NULL)
         return VLC_EGENERIC;
 
+    if (p_demux->s != NULL)
+    {
+        /* As a demux, the path is handed to libdvdread, which reads it on its
+         * own: probing a pipe (e.g. fd://0 or /dev/fd/N) would block on it or
+         * consume its data. Like the dvdnav demux, require a seekable stream. */
+        bool b_seekable = false;
+        bool forced = p_demux->psz_name != NULL
+                   && !strncmp(p_demux->psz_name, "dvd", 3);
+        vlc_stream_Control(p_demux->s,
+                           forced ? STREAM_CAN_SEEK : STREAM_CAN_FASTSEEK,
+                           &b_seekable);
+        if (!b_seekable)
+            return VLC_EGENERIC;
+    }
+
     if( !p_demux->psz_filepath || !*p_demux->psz_filepath )
         psz_file = var_InheritString( p_this, "dvd" );
     else

@@ -534,7 +534,7 @@ GetLayoutDescription(audio_output_t *p_aout,
     return reslayout;
 }
 
-static unsigned
+static vlc_channel_mask
 AudioChannelLabelToVlcChan(AudioChannelLabel chan, bool swap_rear_surround)
 {
     /* maps auhal channels to vlc ones */
@@ -611,7 +611,7 @@ MapOutputLayout(audio_output_t *p_aout, audio_sample_format_t *fmt,
 
         msg_Dbg(p_aout, "output layout of AUHAL has %d channels",
                 (int) outlayout->mNumberChannelDescriptions);
-        uint32_t chans_out[AOUT_CHAN_MAX];
+        uint32_t chans_out[AOUT_CHAN_MAX + 1] = {0};
 
         /* For 7.1, AOUT_CHAN_MIDDLELEFT/RIGHT needs to be swapped with
          * AOUT_CHAN_REARLEFT/RIGHT. Auhal
@@ -641,7 +641,7 @@ MapOutputLayout(audio_output_t *p_aout, audio_sample_format_t *fmt,
 #ifndef NDEBUG
             msg_Dbg(p_aout, "this is channel: %d", (int) chan);
 #endif
-            unsigned mapped_chan =
+            vlc_channel_mask mapped_chan =
                 AudioChannelLabelToVlcChan(chan, swap_rear_surround == 2);
             if (mapped_chan != 0)
             {

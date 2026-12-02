@@ -439,6 +439,8 @@ void matroska_segment_c::ParseTrackEntry( const KaxTrackEntry *m )
                 if( likely( vars.tk->p_extra_data ) )
                     memcpy( vars.tk->p_extra_data, cpriv.GetBuffer(),
                             vars.tk->i_extra_data );
+                else
+                    throw std::bad_alloc{};
             }
             debug( vars, "Track CodecPrivate size=%" PRId64, cpriv.GetSize() );
         }
@@ -2012,7 +2014,7 @@ bool matroska_segment_c::TrackInit( mkv_track_t * p_tk )
                     if( p_tk->fmt.audio.i_channels > 2 &&
                         ( p_tk->fmt.i_codec != VLC_CODEC_UNKNOWN ) )
                     {
-                        unsigned i_channel_mask = 0;
+                        vlc_channel_mask i_channel_mask = 0;
                         uint32_t wfextcm = GetDWLE( p_tk->p_extra_data + offsetof(WAVEFORMATEXTENSIBLE, dwChannelMask) );
                         if (wfextcm)
                         {
@@ -2026,7 +2028,7 @@ bool matroska_segment_c::TrackInit( mkv_track_t * p_tk )
                                 int i_missing = p_fmt->audio.i_channels - match;
                                 msg_Warn( vars.p_demuxer, "Trying to fill up unspecified position for %d channels", p_fmt->audio.i_channels - match );
 
-                                static const uint32_t pi_pair[] = { AOUT_CHAN_REARLEFT|AOUT_CHAN_REARRIGHT,
+                                static const vlc_channel_mask pi_pair[] = { AOUT_CHAN_REARLEFT|AOUT_CHAN_REARRIGHT,
                                                                     AOUT_CHAN_MIDDLELEFT|AOUT_CHAN_MIDDLERIGHT,
                                                                     AOUT_CHAN_LEFT|AOUT_CHAN_RIGHT };
 
@@ -2066,7 +2068,7 @@ bool matroska_segment_c::TrackInit( mkv_track_t * p_tk )
                              * SL/SR in that case. See "Default Channel Ordering" and "Details
                              * about dwChannelMask" from msdn */
 
-                            static const uint32_t pi_default_channels[] = {
+                            static const vlc_channel_mask pi_default_channels[] = {
                                 AOUT_CHAN_LEFT, AOUT_CHAN_RIGHT, AOUT_CHAN_CENTER,
                                 AOUT_CHAN_LFE, AOUT_CHAN_REARLEFT, AOUT_CHAN_REARRIGHT,
                                 AOUT_CHAN_MIDDLELEFT, AOUT_CHAN_MIDDLERIGHT, AOUT_CHAN_REARCENTER };
@@ -2423,6 +2425,31 @@ bool matroska_segment_c::TrackInit( mkv_track_t * p_tk )
             uint16_t ancillary_id = GetWBE( &vars.p_tk->p_extra_data[2] );
 
             vars.p_fmt->subs.dvb.i_id = ( ancillary_id << 16 ) | page_id;
+        }
+        S_CASE("S_ARIBSUB") {
+            ONLY_FMT(SPU);
+
+            if( vars.p_tk->i_extra_data < 3 ) {
+                throw std::runtime_error( "not enough codec data for S_ARIBSUB");
+            }
+
+            const uint8_t component_tag = vars.p_tk->p_extra_data[0];
+            const uint16_t data_component_id = GetWBE(&vars.p_tk->p_extra_data[1]);
+
+            if( data_component_id == 0x0008 && (component_tag >= 0x30 && component_tag <= 0x37) )
+            {
+                vars.p_fmt->i_codec = VLC_CODEC_ARIB_A;
+            }
+            else if( data_component_id == 0x0012 && (component_tag == 0x87 || component_tag == 0x88) )
+            {
+                vars.p_fmt->i_codec = VLC_CODEC_ARIB_C;
+            }
+            else
+            {
+                msg_Err(vars.p_demuxer, "unknown ARIB profile= tag: `%x`, id: `%x`",
+                    component_tag, data_component_id);
+                vars.p_fmt->i_codec = VLC_CODEC_UNKNOWN;
+            }
         }
         S_CASE("S_HDMV/PGS") {
             vars.p_fmt->i_codec = VLC_CODEC_BD_PG;

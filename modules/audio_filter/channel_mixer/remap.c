@@ -295,7 +295,8 @@ static int OpenFilter( vlc_object_t *p_this )
     for( uint8_t in_ch = 0, wg4_i = 0; in_ch < audio_in->i_channels; in_ch++, wg4_i++ )
     {
         /* explode in_channels in the right order */
-        while( ( audio_in->i_physical_channels & pi_vlc_chan_order_wg4[ wg4_i ] ) == 0 )
+        while( wg4_i < ARRAY_SIZE( pi_vlc_chan_order_wg4 ) &&
+               ( audio_in->i_physical_channels & pi_vlc_chan_order_wg4[ wg4_i ] ) == 0 )
         {
             wg4_i++;
         }

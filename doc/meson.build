@@ -27,6 +27,7 @@ install_data(
     'libvlc/CMakeLists.txt',
     'libvlc/appkit_player.m',
     'libvlc/downloader.c',
+    'libvlc/http_auth.c',
     'libvlc/parser.c',
     'libvlc/media_discoverer.c',
     'libvlc/renderer_discoverer.c',

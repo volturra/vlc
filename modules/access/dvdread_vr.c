@@ -175,7 +175,7 @@ static int DvdVRReadSetArea( demux_t *p_demux, int i_title, int i_chapter,
         i_end_cell = p_sys->i_title_end_cell = first_cell +
            p_sys->ud_pgcit->ud_pgci_items[i_title].nr_of_programs;
 
-        if( i_end_cell > p_sys->pgc_gi->nr_of_programs )
+        if( i_end_cell > p_sys->ud_pgcit->total_nr_of_programs )
         {
             msg_Warn( p_demux, "invalid end cell %d for title %d",
                       i_end_cell, i_title );

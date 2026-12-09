@@ -425,19 +425,22 @@ static vlc_tick_t DVDVRGetTitleLength( pgc_gi_t *pgc_gi, ud_pgcit_t *ud_pgcit, i
     if( program < 0 || (unsigned)program >= ud_pgcit->nr_of_pgci )
         return 0;
 
-    uint64_t length_ptm = 0;
+    vlc_tick_t length = 0;
     uint16_t first_cell;
-    uint16_t nr_of_programs = ud_pgcit->ud_pgci_items[program].nr_of_programs;
+    uint16_t nr_of_cells = ud_pgcit->ud_pgci_items[program].nr_of_programs;
 
-    if( !DvdVRTitleFirstCell( ud_pgcit, program, &first_cell ) ||
-        first_cell + nr_of_programs > pgc_gi->nr_of_programs )
+    if( !DvdVRTitleFirstCell( ud_pgcit, program, &first_cell ) )
         return 0;
 
-    for ( int i = 0; i < nr_of_programs; i++ )
-        length_ptm += pgc_gi->pgi[first_cell + i].header.vob_v_e_ptm.ptm
-            - pgc_gi->pgi[first_cell + i].header.vob_v_s_ptm.ptm;
+    for ( int i = 0; i < nr_of_cells; i++ )
+    {
+        uint16_t srpn = ud_pgcit->m_c_gi[first_cell + i].m_vobi_srpn;
+        if( srpn == 0 || srpn > pgc_gi->nr_of_programs )
+            return 0;
+        length += DvdVRProgramDuration( &pgc_gi->pgi[srpn - 1] );
+    }
 
-    return FROM_SCALE_NZ( length_ptm );
+    return length;
 }
 
 static int DvdVRReadSeek( demux_t *p_demux, uint32_t i_block_offset )

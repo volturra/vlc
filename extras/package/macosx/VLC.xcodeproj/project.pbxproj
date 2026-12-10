@@ -1274,8 +1274,6 @@
 			children = (
 				534E8E3829A06325009503F8 /* VLCMainVideoViewController.h */,
 				534E8E3929A06325009503F8 /* VLCMainVideoViewController.m */,
-				A42F100229F9785C00F13460 /* VLCLyricEntry.h */,
-				A42F100329F9785C00F13460 /* VLCLyricEntry.m */,
 				539F116B29F9785C00F13460 /* VLCMainVideoViewAudioMediaDecorativeView.h */,
 				539F116C29F9785C00F13460 /* VLCMainVideoViewAudioMediaDecorativeView.m */,
 				536BFD1729B181E100BD0776 /* VLCMainVideoViewOverlayView.h */,
@@ -1687,6 +1685,8 @@
 				53D021332CC225C6003C008F /* VLCLibraryWindowTitlesSidebarViewController.m */,
 				53F020A22A91D4A100E79705 /* VLCLibraryWindowToolbarDelegate.h */,
 				53F020A32A91D4A100E79705 /* VLCLibraryWindowToolbarDelegate.m */,
+				A42F100229F9785C00F13460 /* VLCLyricEntry.h */,
+				A42F100329F9785C00F13460 /* VLCLyricEntry.m */,
 				53BDE19D2D5C8D1C00254560 /* VLCMediaLibraryFolderObserver.h */,
 				53BDE19E2D5C8D1C00254560 /* VLCMediaLibraryFolderObserver.m */,
 			);

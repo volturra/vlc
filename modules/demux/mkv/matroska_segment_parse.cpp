@@ -1952,6 +1952,10 @@ bool matroska_segment_c::TrackInit( mkv_track_t * p_tk )
                     }
                     MP4_BoxFree( p_box );
                 }
+
+                if ( vars.p_fmt->i_codec == VLC_CODEC_COOK ||
+                     vars.p_fmt->i_codec == VLC_CODEC_ATRAC3 )
+                    throw std::runtime_error ("Unsupported Cook codec in V_QUICKTIME");
             }
             else throw std::runtime_error ("invalid extradata when handling V_QUICKTIME/*");
         }

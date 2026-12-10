@@ -198,6 +198,12 @@ static void psmf_atrac_DeleteState(psmf_atrac_es_t *state)
     free(state);
 }
 
+/* ATRAC3plus channel configuration index to channel count */
+static const uint8_t atrac3p_channel_counts[] = {
+    0, /* invalid */
+    1, 2, 3, 4, 6, 7, 8,
+};
+
 static const vlc_channel_mask atrac3p_channel_layouts[] = {
     0, /* invalid */
     AOUT_CHANS_MONO,
@@ -213,7 +219,7 @@ static const vlc_channel_mask atrac3p_channel_layouts[] = {
 static int psmf_atrac_UpdateFormat(psmf_esout_priv_t *priv, psmf_atrac_es_t *state,
                                    const atrac3p_header_t *header)
 {
-    if (header->channel_id == 0 || header->channel_id >= ARRAY_SIZE(atrac3p_channel_layouts))
+    if (header->channel_id == 0 || header->channel_id >= ARRAY_SIZE(atrac3p_channel_counts))
         return VLC_EGENERIC;
 
     if (state->configured &&
@@ -224,7 +230,7 @@ static int psmf_atrac_UpdateFormat(psmf_esout_priv_t *priv, psmf_atrac_es_t *sta
 
     state->fmt.i_bitrate = header->bitrate;
     state->fmt.audio.i_rate = header->rate;
-    state->fmt.audio.i_channels = header->channel_id;
+    state->fmt.audio.i_channels = atrac3p_channel_counts[header->channel_id];
     state->fmt.audio.i_physical_channels =
             atrac3p_channel_layouts[state->fmt.audio.i_channels];
     state->fmt.audio.i_blockalign = header->frame_size;

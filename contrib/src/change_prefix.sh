@@ -59,8 +59,11 @@ else
     CHECK_PREFIX=1
 fi
 
+# A root tools prefix would match every path separator: leave tool paths as is.
+if [ "$old_tool_prefix" = "/" ]; then
+    prefix_sed="s,$old_prefix,$new_prefix,g"
 # Replace the longer prefix first when the directories are nested.
-if [ ${#old_tool_prefix} -gt ${#old_prefix} ]; then
+elif [ ${#old_tool_prefix} -gt ${#old_prefix} ]; then
     prefix_sed="s,$old_tool_prefix,$new_tool_prefix,g; s,$old_prefix,$new_prefix,g"
 else
     prefix_sed="s,$old_prefix,$new_prefix,g; s,$old_tool_prefix,$new_tool_prefix,g"

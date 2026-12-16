@@ -398,6 +398,11 @@ vlc_player_SetCurrentMedia(vlc_player_t *player, input_item_t *media);
  * there is a current playing media, the next media will be opened and played
  * automatically.
  *
+ * @note This function does nothing while the player switches away from a media
+ * held at EOF (see vlc_player_SetPlayAndPause()): the media passed to
+ * vlc_player_SetCurrentMedia() is opened once the held media has stopped. Set
+ * the next media again from vlc_player_cbs.on_current_media_changed.
+ *
  * @param player locked player instance
  * @param media next media to play (will be held by the player)
  */

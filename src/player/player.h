@@ -284,6 +284,9 @@ struct vlc_player_t
 
     bool releasing_media;
     input_item_t *next_media;
+    /* next_media is the target of a switch away from an input held at EOF,
+     * opened once that input has stopped */
+    bool next_media_switch;
 
     char *video_string_ids;
     char *audio_string_ids;

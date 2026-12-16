@@ -64,6 +64,8 @@ vlc_player_OpenNextMedia(vlc_player_t *player)
     player->video_string_ids = player->audio_string_ids =
     player->sub_string_ids = NULL;
 
+    player->next_media_switch = false;
+
     int ret = VLC_SUCCESS;
     if (player->releasing_media)
     {
@@ -1074,6 +1076,7 @@ static void
 vlc_player_InvalidateNextMedia(vlc_player_t *player)
 {
     vlc_player_assert_locked(player);
+    player->next_media_switch = false;
     if (player->next_media)
     {
         input_item_Release(player->next_media);
@@ -1120,6 +1123,7 @@ vlc_player_SetCurrentMedia(vlc_player_t *player, input_item_t *media)
                  * has stopped, like after an EOS. */
                 input->eof_held = false;
                 input->eof_released = true;
+                player->next_media_switch = true;
                 return VLC_SUCCESS;
             }
         }
@@ -1142,6 +1146,12 @@ void
 vlc_player_SetNextMedia(vlc_player_t *player, input_item_t *media)
 {
     vlc_player_assert_locked(player);
+
+    /* next_media is the media the user switched to from an input held at EOF,
+     * opened once that input has faded out and stopped, not the media that
+     * follows the current one. Keep it. */
+    if (player->next_media_switch)
+        return;
 
     /* Order is important, hold the new media before releasing the old one */
     input_item_t *next_media = media != NULL ? input_item_Hold(media) : NULL;
@@ -2141,6 +2151,7 @@ vlc_player_New(vlc_object_t *parent, enum vlc_player_lock_type lock_type)
 
     player->releasing_media = false;
     player->next_media = NULL;
+    player->next_media_switch = false;
 
     player->video_string_ids = player->audio_string_ids =
     player->sub_string_ids = NULL;

@@ -669,6 +669,7 @@ if get_option('merge-ffmpeg')
     endif
     if get_option('swresample').allowed() and swresample_dep.found()
         avcodec_cargs += '-DHAS_SWRESAMPLE'
+        avcodec_deps += swresample_dep
         avcodec_extra_sources += '../audio_filter/channel_mixer/swresample.c'
     endif
 endif

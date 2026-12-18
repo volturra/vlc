@@ -696,7 +696,8 @@ static void Convert( decoder_t *p_dec, vlc_tick_t i_pts,
                  * the pair is parsed, so that a later pair of its channel
                  * does not show it again. An End of Caption arriving now
                  * still shows the caption it ends */
-                if( p_sys->i_expiry != VLC_TICK_INVALID &&
+                if( i_pts != VLC_TICK_INVALID &&
+                    p_sys->i_expiry != VLC_TICK_INVALID &&
                     i_spupts >= p_sys->i_expiry )
                 {
                     Eia608Expire( p_sys->p_eia608 );
@@ -726,7 +727,10 @@ static void Convert( decoder_t *p_dec, vlc_tick_t i_pts,
                     subpicture_t *p_spu = Subtitle( p_dec, p_sys->p_eia608, i_spupts );
                     if( p_spu )
                     {
-                        p_sys->i_expiry = p_spu->i_stop;
+                        /* a pair with no date of its own does not move the
+                         * stop of the caption on screen */
+                        if( i_pts != VLC_TICK_INVALID )
+                            p_sys->i_expiry = p_spu->i_stop;
                         decoder_QueueSub( p_dec, p_spu );
                     }
                 }

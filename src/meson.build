@@ -44,12 +44,12 @@ libvlccore_deps = [
 ]
 
 vlccore_cargs = [ '-DMODULE_STRING="core"', '-DHAVE_DYNAMIC_PLUGINS' ]
-libvlccore_link_args = []
 
-if dbus_dep.found()
-    libvlccore_deps += dbus_dep
+if have_dbus
     vlccore_cargs += '-DHAVE_DBUS'
+    libvlccore_deps += dbus_dep
 endif
+libvlccore_link_args = []
 
 if host_system == 'darwin'
     libvlccore_deps += foundation_dep

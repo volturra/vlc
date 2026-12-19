@@ -49,7 +49,7 @@
 /* Define to 1 for stream output support. */
 #mesondefine ENABLE_SOUT
 
-/* Define to 1 for the UPnP server in the upnp plugin. */
+/* UPnP server support */
 #mesondefine ENABLE_UPNP_SERVER
 
 /* Define if you want the VideoLAN manager support */

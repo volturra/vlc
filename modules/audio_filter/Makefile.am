@@ -113,10 +113,12 @@ endif
 
 if !MERGE_FFMPEG
 libswrmixer_plugin_la_SOURCES = audio_filter/channel_mixer/swresample.c audio_filter/channel_mixer/swresample.h
-libswrmixer_plugin_la_CFLAGS = $(AM_CFLAGS) $(SWRESAMPLE_CFLAGS)
+libswrmixer_plugin_la_CFLAGS = $(AM_CFLAGS) $(SWRESAMPLE_CFLAGS) $(AVCODEC_CFLAGS)
 libswrmixer_plugin_la_LIBADD = $(SWRESAMPLE_LIBS)
 if HAVE_SWRESAMPLE
+if HAVE_AVCODEC
 audio_filter_PLUGINS += libswrmixer_plugin.la
+endif
 endif
 endif
 

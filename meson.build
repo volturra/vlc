@@ -227,10 +227,6 @@ if not x11_dep.found()
     cdata.set('X_DISPLAY_MISSING', 1)
 endif
 
-# Check for D-Bus, used by the core and the vlc binary for the single instance
-# mode and MPRIS, and by some modules
-dbus_dep = dependency('dbus-1', version: '>= 1.6.0', required: get_option('dbus'))
-
 #
 # Check for headers
 #
@@ -457,6 +453,20 @@ ucrt_version_test = '''
             add_project_arguments('-fnative-struct',
                     language: ['c', 'cpp'])
         endif
+
+        foreach lang, compiler : {'c': cc, 'cpp': cpp}
+            if compiler.has_link_argument('-static-libgcc')
+                add_project_link_arguments('-static-libgcc', language: lang)
+            endif
+
+            # -static-libstdc++ restores -Bdynamic before -lpthread.
+            # Let -Bstatic cover both libraries when available.
+            if get_option('prefer_static') and compiler.has_link_argument('-Wl,-Bstatic')
+                add_project_link_arguments('-Wl,-Bstatic', language: lang)
+            elif lang == 'cpp' and compiler.has_link_argument('-static-libstdc++')
+                add_project_link_arguments('-static-libstdc++', language: lang)
+            endif
+        endforeach
 
         # DEP, ASLR, NO SEH
         add_project_link_arguments('-Wl,--nxcompat', '-Wl,--no-seh', '-Wl,--dynamicbase',
@@ -1117,11 +1127,6 @@ if get_option('stream_outputs')
     cdata.set('ENABLE_SOUT', 1)
 endif
 
-# Enable UPnP server
-if not get_option('upnp_server').disabled()
-    cdata.set('ENABLE_UPNP_SERVER', 1)
-endif
-
 # Enable VLM
 if get_option('videolan_manager')
     if not get_option('stream_outputs')
@@ -1220,6 +1225,19 @@ if host_system == 'windows'
     rc_conf.set('VERSION', vlc_version)
     rc_conf.set('COPYRIGHT_YEARS', vlc_copyright_years)
 endif
+
+# The core needs to know which plugins are selected before building them.
+modules_enabled_by_default = 'all' not in get_option('disable_modules')
+module_enabled = {}
+foreach name : get_option('disable_modules')
+    module_enabled += {name: false}
+endforeach
+foreach name : get_option('enable_modules')
+    module_enabled += {name: true}
+endforeach
+
+dbus_dep = dependency('dbus-1', version: '>= 1.6.0', required: get_option('dbus'))
+have_dbus = dbus_dep.found() and module_enabled.get('dbus', modules_enabled_by_default)
 
 # libvlccore
 subdir('src')

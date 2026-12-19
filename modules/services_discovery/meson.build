@@ -32,29 +32,6 @@ if avahi_dep.found()
     }
 endif
 
-# UDisks2 block devices, over sd-bus
-sdbus_dep = disabler()
-if get_option('udisks').allowed()
-    foreach provider : ['systemd', 'elogind', 'basu']
-        if not sdbus_dep.found()
-            sdbus_dep = dependency(provider == 'basu' ? 'basu' : 'lib' + provider, required: false)
-            sdbus_header = f'-DSDBUS_HEADER=<@provider@/sd-bus.h>'
-        endif
-    endforeach
-    if get_option('udisks').enabled() and not sdbus_dep.found()
-        error('UDisks services discovery requires a sd-bus provider (systemd, elogind or basu)')
-    endif
-endif
-if sdbus_dep.found()
-    vlc_modules += {
-        'name' : 'udisks',
-        'sources' : files('udisks.c'),
-        'c_args' : [sdbus_header],
-        'dependencies' : [sdbus_dep],
-        'plugin_dir' : 'services_discovery',
-    }
-endif
-
 # MTP devices support
 mtp_dep = dependency('libmtp', version: '>= 1.0.0', required: get_option('mtp'))
 if mtp_dep.found()
@@ -68,6 +45,11 @@ endif
 
 # UPnP Plugin (Intel SDK)
 upnp_dep = dependency('libupnp', 'UPNP', version: '>= 1.8.5', required: get_option('upnp'))
+upnp_server = get_option('upnp_server').require(
+    upnp_dep.found() and module_enabled.get('upnp', modules_enabled_by_default) and
+    medialibrary_dep.found() and module_enabled.get('medialibrary', modules_enabled_by_default),
+    error_message: 'The UPnP server requires the upnp and medialibrary plugins')
+
 if upnp_dep.found()
 
     upnp_darwin_deps = []
@@ -83,7 +65,10 @@ if upnp_dep.found()
         '../stream_out/dlna/dlna.cpp',
     )
 
-    if not get_option('upnp_server').disabled()
+    if upnp_server.allowed()
+        cdata.set('ENABLE_UPNP_SERVER', 1)
+        install_subdir('../../share/upnp_server',
+            install_dir: host_system == 'windows' ? prefix_path : pkgdatadir_path)
         upnp_sources += files(
             '../control/upnp_server/cds/Object.hpp',
             '../control/upnp_server/cds/Container.hpp',
@@ -103,16 +88,6 @@ if upnp_dep.found()
             '../control/upnp_server/FileHandler.cpp',
             '../control/upnp_server/FileHandler.hpp',
             '../control/upnp_server/upnp_server.cpp',
-        )
-
-        # Descriptions and icons served by the UPnP server
-        install_data(
-            '../../share/upnp_server/ContentDirectory.xml',
-            '../../share/upnp_server/ConnectionManager.xml',
-            '../../share/upnp_server/X_MS_MediaReceiverRegistrar.xml',
-            '../../share/upnp_server/vlc.png',
-            '../../share/upnp_server/vlc512x512.png',
-            install_dir: pkgdatadir_path / 'upnp_server',
         )
     endif
 
@@ -150,12 +125,42 @@ endif
 # Linux udev device discovery
 libudev_dep = dependency('libudev', version: '>= 142', required: get_option('udev'))
 if libudev_dep.found()
+    udev_deps = [libudev_dep]
+    udev_cargs = []
+    if alsa_dep.found() and module_enabled.get('access_alsa', modules_enabled_by_default)
+        udev_deps += alsa_dep
+        udev_cargs += '-DHAVE_ALSA'
+    endif
     vlc_modules += {
         'name' : 'udev',
         'sources' : files('udev.c'),
-        'dependencies' : [libudev_dep],
+        'dependencies' : udev_deps,
+        'c_args' : udev_cargs,
         'plugin_dir' : 'services_discovery',
     }
+endif
+
+# UDisks uses the sd-bus API, available from several providers.
+have_udisks = false
+if get_option('udisks').allowed()
+    foreach provider, header_dir : {'libsystemd': 'systemd', 'libelogind': 'elogind', 'basu': 'basu'}
+        sdbus_dep = dependency(provider, required: false)
+        if sdbus_dep.found() and cc.has_function('sd_bus_match_signal',
+                prefix: f'#include <@header_dir@/sd-bus.h>', dependencies: sdbus_dep)
+            vlc_modules += {
+                'name' : 'udisks',
+                'sources' : files('udisks.c'),
+                'dependencies' : [sdbus_dep],
+                'c_args' : [f'-DSDBUS_HEADER=<@header_dir@/sd-bus.h>'],
+                'plugin_dir' : 'services_discovery',
+            }
+            have_udisks = true
+            break
+        endif
+    endforeach
+    if get_option('udisks').enabled() and not have_udisks
+        error('UDisks services discovery requires a sd-bus provider (systemd, elogind or basu) with sd_bus_match_signal()')
+    endif
 endif
 
 # XCB Apps discovery

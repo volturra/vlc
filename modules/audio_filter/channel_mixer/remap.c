@@ -146,7 +146,7 @@ static inline vlc_channel_mask CanonicaliseChannels( vlc_channel_mask i_physical
         if( (i_physical_channels & ~valid_channels[i]) == 0 )
             return valid_channels[i];
 
-    vlc_assert_unreachable();
+    return 0;
 }
 
 /*****************************************************************************
@@ -314,7 +314,13 @@ static int OpenFilter( vlc_object_t *p_this )
 
         i_output_physical |= channel_flag[ out_idx ];
     }
-    i_output_physical = CanonicaliseChannels( i_output_physical );
+    const vlc_channel_mask i_remapped = i_output_physical;
+    i_output_physical = CanonicaliseChannels( i_remapped );
+    if( i_output_physical == 0 )
+    {
+        msg_Err( p_filter, "Remapped channel mask not supported %" PRIx16, i_remapped );
+        return VLC_EGENERIC;
+    }
 
     unsigned i_channels = stdc_count_ones(i_output_physical);
 

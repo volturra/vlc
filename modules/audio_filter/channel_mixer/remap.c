@@ -45,7 +45,7 @@ static int  OpenFilter( vlc_object_t * );
 #define REMAP_CFG "aout-remap-"
 
 /* pi_vlc_chan_order_wg4 channel indices in the order of channel_name */
-static const uint8_t channel_wg4idx[] = { 0, 7, 1, 4, 6, 5, 2, 3, 8 };
+static const uint8_t channel_wg4idx[] = { 0, 9, 1, 4, 6, 5, 2, 3, 10 };
 
 static const int channel_idx[]    = { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
 
@@ -146,7 +146,7 @@ static inline vlc_channel_mask CanonicaliseChannels( vlc_channel_mask i_physical
         if( (i_physical_channels & ~valid_channels[i]) == 0 )
             return valid_channels[i];
 
-    vlc_assert_unreachable();
+    return 0;
 }
 
 /*****************************************************************************
@@ -290,14 +290,13 @@ static int OpenFilter( vlc_object_t *p_this )
             msg_Err( p_filter, "unsupported channel mask" );
             return VLC_EGENERIC;
         }
-        const size_t channel_wg4idx_len = ARRAY_SIZE( channel_wg4idx );
-        if ( wg4_i >= channel_wg4idx_len )
+        const uint8_t *pi_chnidx = memchr( channel_wg4idx, wg4_i,
+                                           ARRAY_SIZE( channel_wg4idx ) );
+        if ( pi_chnidx == NULL )
         {
             msg_Err( p_filter, "Channel mask cannot be remapped %" PRIx16, audio_in->i_physical_channels );
             return VLC_EGENERIC;
         }
-        const uint8_t *pi_chnidx = memchr( channel_wg4idx, wg4_i, channel_wg4idx_len );
-        assert( pi_chnidx != NULL );
         uint8_t chnidx = pi_chnidx - channel_wg4idx;
         int64_t val = var_InheritInteger( p_this, channel_name[chnidx] );
         if (val >= 0 && (size_t)val >= ARRAY_SIZE(channel_wg4idx))
@@ -315,7 +314,13 @@ static int OpenFilter( vlc_object_t *p_this )
 
         i_output_physical |= channel_flag[ out_idx ];
     }
-    i_output_physical = CanonicaliseChannels( i_output_physical );
+    const vlc_channel_mask i_remapped = i_output_physical;
+    i_output_physical = CanonicaliseChannels( i_remapped );
+    if( i_output_physical == 0 )
+    {
+        msg_Err( p_filter, "Remapped channel mask not supported %" PRIx16, i_remapped );
+        return VLC_EGENERIC;
+    }
 
     unsigned i_channels = stdc_count_ones(i_output_physical);
 

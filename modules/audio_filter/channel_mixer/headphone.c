@@ -284,6 +284,12 @@ static int Init( vlc_object_t *p_this, filter_sys_t * p_data
         i_next_atomic_operation += 2;
         i_source_channel_offset++;
     }
+    /* The front left/right-of-center channels are not rendered, but they
+     * come before the center and the LFE in the input */
+    if( i_physical_channels & AOUT_CHAN_FRONT_LEFT_CENTER )
+        i_source_channel_offset++;
+    if( i_physical_channels & AOUT_CHAN_FRONT_RIGHT_CENTER )
+        i_source_channel_offset++;
     if( i_physical_channels & AOUT_CHAN_CENTER )
     {
         /* having two center channels increases the spatialization effect */

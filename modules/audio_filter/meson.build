@@ -235,9 +235,10 @@ vlc_modules += {
 vlc_modules += {
     'name' : 'swrmixer',
     'sources' : files('channel_mixer/swresample.c'),
-    'dependencies' : [avutil_dep, swresample_dep],
+    'dependencies' : [avutil_dep, swresample_dep,
+                      avcodec_dep.partial_dependency(includes: true, compile_args: true)],
     'plugin_dir' : 'audio_filter',
-    'enabled' : swresample_dep.found() and not get_option('merge-ffmpeg'),
+    'enabled' : swresample_dep.found() and avcodec_dep.found() and not get_option('merge-ffmpeg'),
 }
 
 

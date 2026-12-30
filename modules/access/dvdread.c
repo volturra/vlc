@@ -263,6 +263,10 @@ static dvd_reader_t *DvdReadOpenStream( demux_t *p_demux, dvd_type_t type )
     if( !vlc_stream_CanSeek( p_demux->s ) )
         return NULL;
 
+    /* a previous attempt with another type may have moved the stream */
+    if( vlc_stream_Seek( p_demux->s, 0 ) != VLC_SUCCESS )
+        return NULL;
+
     dvd_reader_t *p_dvdread = NULL;
     if( forced || DiscProbeDVDStream( p_demux->s ) == VLC_SUCCESS )
         p_dvdread = DvdReadOpenStreamType( p_demux, type );
@@ -290,6 +294,16 @@ int OpenCommonDvdread( vlc_object_t *p_this , dvd_type_t type,
 
     if (p_demux->out == NULL)
         return VLC_EGENERIC;
+
+#ifdef S_ISFIFO
+    /* libdvdread reopens the local path by itself, and can neither seek nor
+     * interrupt reads on a pipe. */
+    struct stat st;
+    if( p_demux->s != NULL && p_demux->psz_filepath != NULL
+     && !vlc_stream_CanSeek( p_demux->s )
+     && vlc_stat( p_demux->psz_filepath, &st ) == 0 && S_ISFIFO( st.st_mode ) )
+        return VLC_EGENERIC;
+#endif
 
     if( p_demux->s != NULL
      && ( p_demux->psz_filepath == NULL || *p_demux->psz_filepath == '\0' ) )
@@ -325,7 +339,11 @@ int OpenCommonDvdread( vlc_object_t *p_this , dvd_type_t type,
     p_demux->pf_demux = Demux;
     p_demux->p_sys = calloc( 1, sizeof( demux_sys_t ) );
     if( unlikely(!p_demux->p_sys) )
+    {
+        ifoClose( p_vmg_file );
+        DVDClose( p_dvdread );
         return VLC_ENOMEM;
+    }
     p_sys = p_demux->p_sys;
 
     ps_track_init( p_sys->tk );
@@ -393,18 +411,6 @@ int OpenCommonDvdread( vlc_object_t *p_this , dvd_type_t type,
 /*Call Backs*/
 static int Open( vlc_object_t *p_this )
 {
-    demux_t *p_demux = (demux_t *)p_this;
-
-#ifdef S_ISFIFO
-    /* libdvdread reopens the local path by itself, and can neither seek nor
-     * interrupt reads on a pipe. */
-    struct stat st;
-    if( p_demux->s != NULL && p_demux->psz_filepath != NULL
-     && !vlc_stream_CanSeek( p_demux->s )
-     && vlc_stat( p_demux->psz_filepath, &st ) == 0 && S_ISFIFO( st.st_mode ) )
-        return VLC_EGENERIC;
-#endif
-
     if( OpenCommonDvdread( p_this, DVD_V, &DvdReadVideoOps ) != VLC_SUCCESS )
     {
         msg_Dbg( p_this, "Trying DVD-Video Recording as a fallback" );

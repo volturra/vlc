@@ -117,8 +117,11 @@ vlc_tests += {
 }
 
 thumbnail_modules = ['demux_mock', 'rawvideo']
+thumbnail_depends = []
 if have_external_preparser
     thumbnail_modules += 'preparserserializer_json'
+    # libvlccore runs it from the build tree
+    thumbnail_depends += vlc_preparser_static_dep
 endif
 
 vlc_tests += {
@@ -126,7 +129,8 @@ vlc_tests += {
     'sources' : files('preparser/thumbnail.c'),
     'suite' : ['src', 'test_src'],
     'link_with' : [libvlc, libvlccore],
-    'module_depends' : thumbnail_modules
+    'module_depends' : thumbnail_modules,
+    'depends' : thumbnail_depends
 }
 
 vlc_tests += {
@@ -134,8 +138,20 @@ vlc_tests += {
     'sources' : files('preparser/thumbnail_to_files.c'),
     'suite' : ['src', 'test_src'],
     'link_with' : [libvlc, libvlccore],
-    'module_depends' : thumbnail_modules
+    'module_depends' : thumbnail_modules,
+    'depends' : thumbnail_depends
 }
+
+if have_external_preparser and host_system != 'windows'
+vlc_tests += {
+    'name' : 'test_src_preparser_respawn',
+    'sources' : files('preparser/respawn.c'),
+    'suite' : ['src', 'test_src'],
+    'link_with' : [libvlc, libvlccore],
+    'module_depends' : thumbnail_modules + ['filesystem'],
+    'depends' : thumbnail_depends
+}
+endif
 
 vlc_tests += {
     'name' : 'test_src_player_abloop',

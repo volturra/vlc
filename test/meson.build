@@ -20,6 +20,7 @@ foreach vlc_test: vlc_tests
         'link_with',
         'link_args',
         'module_depends',
+        'depends',
         'dependencies',
         'c_args',
         'cpp_args',
@@ -102,7 +103,7 @@ foreach vlc_test: vlc_tests
                 args: [test_exe],
                 env: vlc_test.get('env', []),
                 suite: [vlc_test.get('suite', []), 'test'],
-                depends: [test_modules_deps])
+                depends: [test_modules_deps, vlc_test.get('depends', [])])
         else
             warning('Test \'@0@\' skipped: wrapper not found'.format(
                 vlc_test['name']))
@@ -112,7 +113,7 @@ foreach vlc_test: vlc_tests
             test_exe,
             env: vlc_test.get('env', []),
             suite: [vlc_test.get('suite', []), 'test'],
-            depends: [test_modules_deps])
+            depends: [test_modules_deps, vlc_test.get('depends', [])])
     endif
 endforeach
 

@@ -21,6 +21,7 @@ player_programs = \
 	test_src_player_next_prev \
 	test_src_player_outputs \
 	test_src_player_pause \
+	test_src_player_playlist \
 	test_src_player_programs \
 	test_src_player_seeks \
 	test_src_player_teletext \
@@ -305,6 +306,9 @@ test_src_player_outputs_LDADD = $(LIBVLCCORE) $(LIBVLC) $(LIBM)
 test_src_player_pause_SOURCES = src/player/common.h src/player/modules.c \
 	src/player/pause.c
 test_src_player_pause_LDADD = $(LIBVLCCORE) $(LIBVLC) $(LIBM)
+test_src_player_playlist_SOURCES = src/player/common.h src/player/modules.c \
+	src/player/playlist.c
+test_src_player_playlist_LDADD = $(LIBVLCCORE) $(LIBVLC) $(LIBM)
 test_src_player_programs_SOURCES = src/player/common.h src/player/modules.c \
 	src/player/programs.c
 test_src_player_programs_LDADD = $(LIBVLCCORE) $(LIBVLC) $(LIBM)

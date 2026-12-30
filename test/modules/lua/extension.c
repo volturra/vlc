@@ -58,21 +58,67 @@ static int OnLuaEventTriggered(vlc_object_t *obj, const char *name,
     return VLC_SUCCESS;
 }
 
+/* Checks that the extension from the test is correctly probed. The extensions
+ * of an installed VLC or of the build tree are probed too, so look for the one
+ * loaded from the test directory. */
+static extension_t *FindTestExtension(extensions_manager_t *mgr)
+{
+    static const char test_dir[] = TOP_SRCDIR "/test/modules/";
+    extension_t *ext = NULL;
+    ARRAY_FOREACH(ext, mgr->extensions)
+    {
+        if (strncmp(ext->psz_name, test_dir, sizeof (test_dir) - 1) == 0)
+            break;
+        ext = NULL;
+    }
+    assert(ext != NULL);
+    return ext;
+}
+
+/* Unsets the media and waits until the listeners are notified */
+static void ClearMedia(vlc_player_t *player)
+{
+    vlc_player_Lock(player);
+    vlc_player_SetCurrentMedia(player, NULL);
+    while (vlc_player_GetCurrentMedia(player) != NULL)
+    {
+        vlc_player_Unlock(player);
+        vlc_tick_sleep(VLC_TICK_FROM_MS(50));
+        vlc_player_Lock(player);
+    }
+    vlc_player_Unlock(player);
+}
+
 /* Closes an extension whose script blocks while it is loaded */
 static void TestBlockedLoad(extensions_manager_t *mgr, vlc_sem_t *sem_load,
                             bool deactivate)
 {
+    vlc_player_t *player = mgr->player;
+    input_item_t *item = input_item_New("mock://length=100000000000000000",
+                                        "lua_test_blocked");
+    assert(item != NULL);
+
     mgr->p_module = module_need(mgr, "extension", "lua", true);
     assert(mgr->p_module != NULL);
-    assert(mgr->extensions.i_size == 1);
+    extension_t *ext = FindTestExtension(mgr);
 
-    extension_Activate(mgr, mgr->extensions.p_elems[0]);
+    extension_Activate(mgr, ext);
     vlc_sem_wait(sem_load);
+
+    /* The player does not wait for the blocked script */
+    vlc_player_Lock(player);
+    vlc_player_SetCurrentMedia(player, item);
+    vlc_player_Unlock(player);
+
     if (deactivate)
-        extension_Deactivate(mgr, mgr->extensions.p_elems[0]);
+        extension_Deactivate(mgr, ext);
 
     /* The close interrupts the script */
     module_unneed(mgr, mgr->p_module);
+
+    /* The player does not notify the closed extension */
+    ClearMedia(player);
+    input_item_Release(item);
 }
 
 static int OpenIntf(vlc_object_t *root)
@@ -111,18 +157,7 @@ static int OpenIntf(vlc_object_t *root)
     var_AddCallback(libvlc, "test-lua-deactivate", OnLuaEventTriggered, &sem_deactivate);
     var_AddCallback(libvlc, "test-lua-input-changed", OnLuaEventTriggered, &sem_input);
 
-    /* Check that the extension from the test is correctly probed. The
-     * extensions of an installed VLC or of the build tree are probed too, so
-     * look for the one loaded from the test directory. */
-    static const char test_dir[] = TOP_SRCDIR "/test/modules/";
-    extension_t *ext = NULL;
-    ARRAY_FOREACH(ext, mgr->extensions)
-    {
-        if (strncmp(ext->psz_name, test_dir, sizeof (test_dir) - 1) == 0)
-            break;
-        ext = NULL;
-    }
-    assert(ext != NULL);
+    extension_t *ext = FindTestExtension(mgr);
     extension_Activate(mgr, ext);
     vlc_sem_wait(&sem_activate);
 
@@ -136,6 +171,14 @@ static int OpenIntf(vlc_object_t *root)
 
     vlc_sem_wait(&sem_input);
 
+    /* Activated again while the deactivation is still queued or running */
+    extension_Deactivate(mgr, ext);
+    extension_Activate(mgr, ext);
+    vlc_sem_wait(&sem_deactivate);
+    vlc_sem_wait(&sem_activate);
+    while (!extension_IsActivated(mgr, ext))
+        vlc_tick_sleep(VLC_TICK_FROM_MS(10));
+
     extension_Deactivate(mgr, ext);
     vlc_sem_wait(&sem_deactivate);
 
@@ -145,6 +188,8 @@ static int OpenIntf(vlc_object_t *root)
 
     module_unneed(mgr, mgr->p_module);
     input_item_Release(item);
+
+    ClearMedia(player);
 
     vlc_sem_t sem_load;
     vlc_sem_init(&sem_load, 0);

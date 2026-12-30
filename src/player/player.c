@@ -66,13 +66,18 @@ vlc_player_OpenNextMedia(vlc_player_t *player)
 
     player->next_media_switch = false;
 
+    /* If the player was started again after its media was released, play the
+     * media that follows, if there is still one */
+    bool release = player->releasing_media
+                && (!player->started || player->next_media == NULL);
+    player->releasing_media = false;
+
     int ret = VLC_SUCCESS;
-    if (player->releasing_media)
+    if (release)
     {
         assert(player->media);
         input_item_Release(player->media);
         player->media = NULL;
-        player->releasing_media = false;
     }
     else
     {
@@ -1102,8 +1107,9 @@ vlc_player_SetCurrentMedia(vlc_player_t *player, input_item_t *media)
     else if (player->media)
     {
         /* The current media will be set to NULL once the current input is
-         * stopped */
+         * stopped. There is nothing left to play until the next start. */
         player->releasing_media = true;
+        player->started = false;
     }
     else
         return VLC_SUCCESS;
@@ -1135,6 +1141,7 @@ vlc_player_SetCurrentMedia(vlc_player_t *player, input_item_t *media)
     if (!vlc_player_destructor_IsEmpty(player))
     {
         /* This media will be opened when the input is finally stopped */
+        player->next_media_switch = media != NULL;
         return VLC_SUCCESS;
     }
 
@@ -1147,9 +1154,9 @@ vlc_player_SetNextMedia(vlc_player_t *player, input_item_t *media)
 {
     vlc_player_assert_locked(player);
 
-    /* next_media is the media the user switched to from an input held at EOF,
-     * opened once that input has faded out and stopped, not the media that
-     * follows the current one. Keep it. */
+    /* next_media is the media the user switched to or restarted, opened once
+     * the previous input has stopped, not the media that follows the current
+     * one. Keep it. */
     if (player->next_media_switch)
         return;
 
@@ -1262,19 +1269,21 @@ vlc_player_Start(vlc_player_t *player)
 
     if (!vlc_player_destructor_IsEmpty(player))
     {
-        if (player->next_media)
+        if (player->next_media
+         && (vlc_player_IsSwitchingMedia(player) || player->media == NULL))
         {
             player->started = true;
             return VLC_SUCCESS;
         }
-        else if (unlikely(player->media != NULL))
+        else if (player->media != NULL && !player->releasing_media)
         {
             /* The current media is being stopped while the user requested to
              * play it again. Tell the thread to play the same media when
              * ready. */
             player->started = true;
+            vlc_player_InvalidateNextMedia(player);
             player->next_media = input_item_Hold(player->media);
-            player->releasing_media = false;
+            player->next_media_switch = true;
             return VLC_SUCCESS;
         }
         else
@@ -1327,14 +1336,21 @@ vlc_player_Stop(vlc_player_t *player)
 
     vlc_player_CancelWaitError(player);
 
-    vlc_player_InvalidateNextMedia(player);
+    /* Only drop the media that follows the current one: the media the user
+     * switched to is still opened, but not played. */
+    if (!player->next_media_switch)
+        vlc_player_InvalidateNextMedia(player);
 
-    if (!input || !player->started)
+    if (!player->started)
         return VLC_EGENERIC;
     player->started = false;
 
-    vlc_player_destructor_AddInput(player, input);
-    player->input = NULL;
+    /* The input may already be stopping, because of a switch or an EOS */
+    if (input)
+    {
+        vlc_player_destructor_AddInput(player, input);
+        player->input = NULL;
+    }
     return VLC_SUCCESS;
 }
 

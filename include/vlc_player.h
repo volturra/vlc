@@ -379,7 +379,8 @@ enum vlc_player_restore_playback_pos
  * vlc_player_cbs.on_current_media_changed is called.
  *
  * @param player locked player instance
- * @param media new media to play (will be held by the player)
+ * @param media new media to play (will be held by the player), or NULL to stop
+ * the player and release the current media
  * @return VLC_SUCCESS or a VLC error code
  */
 VLC_API int
@@ -390,7 +391,7 @@ vlc_player_SetCurrentMedia(vlc_player_t *player, input_item_t *media);
  *
  * This function replaces the next media to be played.
  * The user should set the next media from the
- * vlc_player_cbs.current_media_changed callback or anytime before the current
+ * vlc_player_cbs.on_current_media_changed callback or anytime before the current
  * media is stopped.
  *
  * @note The media won't be opened directly by this function. If there is no
@@ -398,9 +399,10 @@ vlc_player_SetCurrentMedia(vlc_player_t *player, input_item_t *media);
  * there is a current playing media, the next media will be opened and played
  * automatically.
  *
- * @note This function does nothing while the player switches away from a media
- * held at EOF (see vlc_player_SetPlayAndPause()): the media passed to
- * vlc_player_SetCurrentMedia() is opened once the held media has stopped. Set
+ * @note This function does nothing while the player switches to another media:
+ * the media passed to vlc_player_SetCurrentMedia() is opened once the previous
+ * one has stopped. It also does nothing when vlc_player_Start() was called
+ * while the current media is stopping, until that media is opened again. Set
  * the next media again from vlc_player_cbs.on_current_media_changed.
  *
  * @param player locked player instance
@@ -423,7 +425,8 @@ vlc_player_GetCurrentMedia(vlc_player_t *player);
 /**
  * Get the next played media.
  *
- * This function return the media set by vlc_player_SetNextMedia()
+ * This function returns the media set by vlc_player_SetNextMedia(), or the media
+ * that the player is switching to, until the previous one has stopped.
  *
  * @param player locked player instance
  * @return a valid media or NULL (if no next media is set)
@@ -444,6 +447,12 @@ vlc_player_HoldCurrentMedia(vlc_player_t *player)
 /**
  * Start the playback of the current media.
  *
+ * @note If the current media is still stopping and no other media was passed to
+ * vlc_player_SetCurrentMedia(), it is played again and the next media is
+ * dropped. Set the next media again from
+ * vlc_player_cbs.on_current_media_changed. If NULL was passed to
+ * vlc_player_SetCurrentMedia(), the next media is played instead, if any.
+ *
  * @param player locked player instance
  * @return VLC_SUCCESS or a VLC error code
  */
@@ -456,9 +465,12 @@ vlc_player_Start(vlc_player_t *player);
  * @note This function is asynchronous. In case of success, the user should wait
  * for the STOPPED state event to know when the stop is finished.
  *
+ * @note The next media is dropped, except the media that the player is switching
+ * to: it becomes the current media, but it is not played.
+ *
  * @param player locked player instance
- * @return VLC_SUCCESS if the player is being stopped, VLC_EGENERIC otherwise
- * (no-op)
+ * @return VLC_SUCCESS if the player is being stopped, VLC_EGENERIC if it was
+ * not started
  */
 VLC_API int
 vlc_player_Stop(vlc_player_t *player);

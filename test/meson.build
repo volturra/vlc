@@ -167,5 +167,5 @@ executable('vlc-window', 'vlc-window.c',
 # Test of the vlc binary
 test('run_vlc', find_program('run_vlc.sh'),
     workdir: vlc_build_root,
-    depends: vlc_symlink,
+    depends: [vlc_symlink, vlc_plugins_targets.values()],
     suite: 'test')

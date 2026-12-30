@@ -27,6 +27,11 @@
 #include <vlc_common.h>
 #include "../src/misc/update_crypto.c"
 
+/* The test relies on assert(). After the file above, that includes config.h,
+ * where NDEBUG can be defined. */
+#undef NDEBUG
+#include <assert.h>
+
 const char vlc_module_name[] = "test_src_crypto_update";
 
 static const uint8_t key_longid[] = {

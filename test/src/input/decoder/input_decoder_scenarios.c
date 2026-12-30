@@ -24,6 +24,8 @@
 # include "config.h"
 #endif
 
+#undef NDEBUG /* the test relies on assert() */
+
 #define MODULE_STRING "test_input_decoder_mock"
 
 #include <vlc_common.h>

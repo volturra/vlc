@@ -665,10 +665,14 @@ vlc_gl_filters_SetOutputSize(struct vlc_gl_filters *filters, unsigned width,
             break;
 
         /* The filter may have modified the requested size */
-        priv->size_out = req;
+        if (priv->size_out.width != req.width
+         || priv->size_out.height != req.height)
+        {
+            priv->size_out = req;
 
-        /* Recreate the framebuffers/textures with the new size */
-        vlc_gl_filter_ApplyOutputSize(filter);
+            /* Recreate the framebuffers/textures with the new size */
+            vlc_gl_filter_ApplyOutputSize(filter);
+        }
 
         resized = true;
 

@@ -280,9 +280,9 @@ static int Create( vlc_object_t *p_this )
              && !( i_out_physical_channels & AOUT_CHANS_REAR ) )
             {
                 /* Use Rear chans as Front Center chans if Rear chans are not used */
-                assert( i + 2 < AOUT_CHAN_MAX );
-                assert( pi_vlc_chan_order_wg4[i + 2] & AOUT_CHANS_REAR );
-                channel_map[i_dst_idx] = src_chans[i + 2];
+                assert( (int) i - 3 >= 0 );
+                assert( pi_vlc_chan_order_wg4[i - 3] & AOUT_CHANS_REAR );
+                channel_map[i_dst_idx] = src_chans[i - 3];
             }
             else
                 channel_map[i_dst_idx] = -1;

@@ -219,6 +219,13 @@ preparser_task_ExecCallback(struct preparser_task *task, int status)
     assert(task->item != NULL);
     assert(task->req_msg.type == VLC_PREPARSER_MSG_TYPE_REQ);
     struct vlc_preparser_msg *res_msg = &task->res_msg;
+    if (status == 0 && (res_msg->type != VLC_PREPARSER_MSG_TYPE_RES
+                     || res_msg->req_type != task->req_msg.req_type
+                     || res_msg->res.item == NULL
+                     || res_msg->res.item->psz_uri == NULL)) {
+        /* The external process replied to something else, or without the item */
+        status = VLC_EGENERIC;
+    }
     if (status != 0) {
         /* A canceled request can have a complete reply */
         vlc_preparser_msg_Clean(res_msg);
@@ -227,7 +234,6 @@ preparser_task_ExecCallback(struct preparser_task *task, int status)
         res_msg->res.item = input_item_Hold(task->item);
         res_msg->res.status = status;
     } else {
-        assert(task->req_msg.req_type == task->res_msg.req_type);
         input_item_Update(task->item, res_msg->res.item);
     }
 
@@ -641,6 +647,31 @@ preparser_pool_SpawnProcess(struct preparser_process_thread *thread)
 }
 
 /**
+ * End the queued tasks with an error, when no thread is left to run them.
+ */
+static void
+preparser_pool_FailQueue(struct preparser_process_pool *pool)
+{
+    vlc_mutex_assert(&pool->lock);
+
+    /* A new request starts another thread, which also runs the queued tasks */
+    while (pool->nthreads == 0 && !vlc_list_is_empty(&pool->queue)) {
+        struct preparser_task *task =
+            vlc_list_first_entry_or_null(&pool->queue, struct preparser_task,
+                                         node);
+        vlc_list_remove(&task->node);
+
+        vlc_mutex_unlock(&pool->lock);
+        preparser_task_ExecCallback(task, VLC_EGENERIC);
+        preparser_task_req_Release(&task->req);
+        vlc_mutex_lock(&pool->lock);
+
+        assert(pool->unfinished > 0);
+        --pool->unfinished;
+    }
+}
+
+/**
  * Process thread loop.
  * Take a task on the queue, then execute the task and delete it.
  * Check that the external process has not crashed otherwise start a new one.
@@ -698,18 +729,24 @@ preparser_pool_Run(void *data)
 
         /* If preparser_task_Run fails, it may indicate that the preparser is
          * stuck or not functioning correctly. In this case, the process is
-         * stopped and deleted. Since the thread is not supposed to exit on
-         * its own, it repeatedly attempts to restart the process every second
-         * until it succeeds or the pool is shutting down. */
+         * stopped and deleted, and a new one is started. If that fails, the
+         * thread exits: the next request will start another one. Until then,
+         * nothing would run the queued tasks if this is the last thread. */
         vlc_process_Terminate(thread->process, true);
+        thread->process = NULL;
         thread->process_running = false;
         if (preparser_pool_SpawnProcess(thread) != VLC_SUCCESS) {
+            msg_Err(thread->owner->parent, "Fail to restart the preparser process");
             goto end;
         }
         thread->process_running = true;
     }
 end:
     thread->owner->nthreads--;
+    /* Not stopped yet, as a callback must not join its own thread */
+    if (!thread->owner->closing) {
+        preparser_pool_FailQueue(thread->owner);
+    }
     thread->owner->nthreads_stopped++;
     thread->stopped = true;
     vlc_mutex_unlock(&thread->owner->lock);

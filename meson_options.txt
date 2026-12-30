@@ -907,7 +907,6 @@ option('kde_solid_dir',
        description: 'KDE Solid actions directory, relative to the data directory unless absolute (empty to install none)')
 
 # TODO: Missing rpi-omxil
-# TODO: Missing libva
 # TODO: Missing mmal
 # TODO: Missing opensles
 # TODO: Missing qt-qml-cache

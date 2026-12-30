@@ -560,8 +560,8 @@ static int DemuxOpen ( vlc_object_t *p_this )
     if( p_demux->psz_name != NULL && !strncmp(p_demux->psz_name, "dvd", 3) )
         forced = true;
 
-    /* DiscProbeDVDStream need FASTSEEK, but if dvd is forced, we don't probe thus
-     * don't need fastseek */
+    /* DiscProbeDVDStream() seeks: only probe the streams that seek fast, unless
+     * dvd is forced */
     vlc_stream_Control( p_demux->s, forced ? STREAM_CAN_SEEK : STREAM_CAN_FASTSEEK,
                     &b_seekable );
     if( !b_seekable )

@@ -22,6 +22,8 @@
 # include "config.h"
 #endif
 
+#undef NDEBUG /* the test relies on assert() */
+
 #include <vlc_common.h>
 #include <vlc_frame.h>
 #include <vlc_picture.h>

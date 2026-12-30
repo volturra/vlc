@@ -496,6 +496,8 @@ static int Open(vlc_object_t *p_this)
      && p_filter->fmt_out.audio.i_chan_mode == AOUT_CHANMODE_BINAURAL)
     {
         p_sys->mode = filter_spatialaudio::AMBISONICS_BINAURAL_DECODER;
+        /* The binaural output is a single left/right pair */
+        p_sys->i_lr_channels = 1;
 
         std::string HRTFPath = getHRTFPath(p_filter);
         msg_Dbg(p_filter, "Using the HRTF file: %s", HRTFPath.c_str());

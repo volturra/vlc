@@ -351,8 +351,8 @@ Misc:
 Contribs:
  * Update FFmpeg to 9.1 and libarchive to 3.8.11, with security fixes
  * Update Qt to 6.12.1, TagLib to 2.3.2 and librist to 0.2.21
- * Update libplacebo to 5.264.1, projectM to 4.1.6 and Sparkle to 2.8.1
- * Update AOM to 3.15.3, dav1d to 1.5.5, libvpx to 1.17.0 and glslang to 12.3.1
+ * Update libplacebo to 7.387.0, projectM to 4.1.6 and Sparkle to 2.8.1
+ * Update AOM to 3.15.3, dav1d to 1.5.5, libvpx to 1.17.0 and glslang to 16.7.0
  * Update GnuTLS to 3.8.13, HarfBuzz to 14.2.1 and libxml2 to 2.15.3
  * Update mpg123 to 1.33.7, Opus to 1.6.1 and zlib to 1.4
  * Update libdvdcss to 1.6.0, libdvdread to 7.1.1 and libdvdnav to 7.0.0

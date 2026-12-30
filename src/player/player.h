@@ -284,6 +284,9 @@ struct vlc_player_t
 
     bool releasing_media;
     input_item_t *next_media;
+    /* True if next_media is the media the user switched to or restarted, opened
+     * once the previous input has stopped */
+    bool next_media_switch;
 
     char *video_string_ids;
     char *audio_string_ids;
@@ -332,6 +335,15 @@ vlc_player_assert_locked(vlc_player_t *player)
 #else
 #define vlc_player_assert_locked(x) ((void) (0))
 #endif
+
+/* True if the user changed or restarted the current media, and the player waits
+ * for the previous input to stop. Otherwise, next_media is only the media that
+ * follows the current one. */
+static inline bool
+vlc_player_IsSwitchingMedia(vlc_player_t *player)
+{
+    return player->next_media_switch || player->releasing_media;
+}
 
 static inline struct vlc_player_input *
 vlc_player_get_input_locked(vlc_player_t *player)

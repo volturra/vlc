@@ -66,7 +66,8 @@ inline static int DiscProbeMacOSPermission( vlc_object_t *p_this, const char *ps
 
 /**
  * Very weak probing of a DVD image, to avoid going too often into a full
- * libdvdread or libdvdnav open. The stream must be seekable.
+ * libdvdread or libdvdnav open. The stream must be seekable, and its position
+ * is not restored.
  */
 inline static int DiscProbeDVDStream( stream_t *s )
 {

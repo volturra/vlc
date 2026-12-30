@@ -21,6 +21,7 @@ player_programs = \
 	test_src_player_next_prev \
 	test_src_player_outputs \
 	test_src_player_pause \
+	test_src_player_playlist \
 	test_src_player_programs \
 	test_src_player_seeks \
 	test_src_player_teletext \
@@ -58,6 +59,7 @@ check_PROGRAMS = \
 	test_src_input_stream \
 	test_src_input_stream_fifo \
 	test_src_preparser_cmp_internal_external \
+	test_src_preparser_respawn \
 	test_src_preparser_thumbnail \
 	test_src_preparser_thumbnail_to_files \
 	test_src_input_decoder \
@@ -262,6 +264,8 @@ test_src_input_stream_fifo_SOURCES = src/input/stream_fifo.c
 test_src_input_stream_fifo_LDADD = $(LIBVLCCORE) $(LIBVLC)
 test_src_preparser_cmp_internal_external_SOURCES = src/preparser/cmp_internal_external.c
 test_src_preparser_cmp_internal_external_LDADD = $(LIBVLCCORE) $(LIBVLC)
+test_src_preparser_respawn_SOURCES = src/preparser/respawn.c
+test_src_preparser_respawn_LDADD = $(LIBVLCCORE) $(LIBVLC)
 test_src_preparser_thumbnail_SOURCES = src/preparser/thumbnail.c
 test_src_preparser_thumbnail_LDADD = $(LIBVLCCORE) $(LIBVLC)
 test_src_preparser_thumbnail_to_files_SOURCES = src/preparser/thumbnail_to_files.c
@@ -305,6 +309,9 @@ test_src_player_outputs_LDADD = $(LIBVLCCORE) $(LIBVLC) $(LIBM)
 test_src_player_pause_SOURCES = src/player/common.h src/player/modules.c \
 	src/player/pause.c
 test_src_player_pause_LDADD = $(LIBVLCCORE) $(LIBVLC) $(LIBM)
+test_src_player_playlist_SOURCES = src/player/common.h src/player/modules.c \
+	src/player/playlist.c
+test_src_player_playlist_LDADD = $(LIBVLCCORE) $(LIBVLC) $(LIBM)
 test_src_player_programs_SOURCES = src/player/common.h src/player/modules.c \
 	src/player/programs.c
 test_src_player_programs_LDADD = $(LIBVLCCORE) $(LIBVLC) $(LIBM)
@@ -471,7 +478,7 @@ test_modules_video_output_opengl_filters_LDADD = $(LIBVLCCORE) $(LIBVLC) ../modu
 test_modules_video_output_opengl_filters_CPPFLAGS = $(AM_CPPFLAGS) -DVLC_TEST_OPENGL_API=VLC_OPENGL
 test_modules_video_output_opengl_es2_filters_SOURCES = $(test_modules_video_output_opengl_filters_SOURCES)
 test_modules_video_output_opengl_es2_filters_LDADD = $(LIBVLCCORE) $(LIBVLC) ../modules/libvlc_opengles.la
-test_modules_video_output_opengl_es2_filters_CPPFLAGS = $(AM_CPPFLAGS) -DVLC_TEST_OPENGL_API=VLC_OPENGL_ES2
+test_modules_video_output_opengl_es2_filters_CPPFLAGS = $(AM_CPPFLAGS) -DVLC_TEST_OPENGL_API=VLC_OPENGL_ES2 -DUSE_OPENGL_ES2
 
 test_modules_video_output_opengl_sub_renderer_SOURCES = \
 	modules/video_output/opengl/sub_renderer.c \
@@ -488,7 +495,7 @@ test_modules_video_output_opengl_sub_renderer_LDADD = $(LIBVLCCORE) $(LIBVLC) $(
 test_modules_video_output_opengl_sub_renderer_CPPFLAGS = $(AM_CPPFLAGS) -DVLC_TEST_OPENGL_API=VLC_OPENGL
 test_modules_video_output_opengl_es2_sub_renderer_SOURCES = $(test_modules_video_output_opengl_sub_renderer_SOURCES)
 test_modules_video_output_opengl_es2_sub_renderer_LDADD = $(LIBVLCCORE) $(LIBVLC) $(LIBPLACEBO_LIBS) ../modules/libvlc_opengles.la
-test_modules_video_output_opengl_es2_sub_renderer_CPPFLAGS = $(AM_CPPFLAGS) -DVLC_TEST_OPENGL_API=VLC_OPENGL_ES2
+test_modules_video_output_opengl_es2_sub_renderer_CPPFLAGS = $(AM_CPPFLAGS) -DVLC_TEST_OPENGL_API=VLC_OPENGL_ES2 -DUSE_OPENGL_ES2
 
 test_modules_video_output_opengl_vout_helper_SOURCES = \
 	modules/video_output/opengl/vout_helper.c \

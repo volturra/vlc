@@ -1,6 +1,6 @@
 project('VLC', ['c', 'cpp'],
     version: '4.0.0-dev',
-    default_options: ['c_std=gnu17', 'cpp_std=c++17'],
+    default_options: ['c_std=gnu17', 'cpp_std=c++17', 'b_ndebug=if-release'],
     meson_version: '>=1.10.0')
 
 vlc_copyright_years = '1996-2026'
@@ -40,6 +40,8 @@ vlc_package_name = meson.project_name().to_lower()
 
 vlc_src_root = meson.current_source_dir()
 vlc_build_root = meson.current_build_dir()
+
+fs = import('fs')
 
 cdata = configuration_data()
 
@@ -1256,6 +1258,19 @@ subdir('share')
 
 # Documentation
 subdir('doc')
+
+# create ./vlc symlink
+if build_vlc and host_system != 'windows'
+    vlc_symlink = custom_target('vlc',
+        output: 'vlc',
+        command: [find_program('ln'), '-sf',
+                  fs.relative_to(vlc_static, meson.current_build_dir()),
+                  '@OUTPUT@'],
+        depends: vlc_static,
+        build_by_default: true)
+else
+    vlc_symlink = disabler()
+endif
 
 # OS specific packaging
 if host_system == 'windows'

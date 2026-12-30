@@ -69,12 +69,34 @@ pulse_dep = dependency('libpulse', version: '>= 6.0', required: get_option('puls
 # ALSA
 alsa_dep = dependency('alsa', version: '>= 1.0.24', required: get_option('alsa'))
 
-# JACK (TODO: set required based on a get_option())
-jack_dep = dependency('jack', version: '>= 1.9.7', required: false)
-if not jack_dep.found()
-    # Try jack1 instead
-    jack_dep = dependency('jack', version: ['>= 0.120.1', '< 1.0'],
-        required: false)
+# OSS
+oss = get_option('oss').disable_auto_if(
+    host_system not in ['freebsd', 'netbsd', 'dragonfly'])
+have_oss = oss.require(cdata.has('HAVE_SYS_SOUNDCARD_H'),
+                       error_message: 'OSS requires sys/soundcard.h').allowed()
+if have_oss
+    ossaudio_dep = cc.find_library('ossaudio', required: false)
+endif
+
+# GStreamer video decoder, chroma conversion and OpenGL interop
+gst_option = get_option('gst-decode')
+gst_app_dep = dependency('gstreamer-app-1.0', required: gst_option)
+gst_video_dep = dependency('gstreamer-video-1.0', required: gst_option)
+gst_allocators_dep = dependency('gstreamer-allocators-1.0', required: gst_option)
+gst_deps = [gst_app_dep, gst_video_dep, gst_allocators_dep]
+have_gst_decode = gst_app_dep.found() and gst_video_dep.found() and gst_allocators_dep.found()
+
+# Linux DVB scanner and MPEG-TS demuxer and muxer
+libdvbpsi_dep = dependency('libdvbpsi', version: '>= 1.2.0', required: get_option('libdvbpsi'))
+
+# JACK2 or JACK1
+jack_dep = disabler()
+if get_option('jack').allowed()
+    jack_dep = dependency('jack', version: '>= 1.9.7', required: false)
+    if not jack_dep.found()
+        jack_dep = dependency('jack', version: ['>= 0.120.1', '< 1.0'],
+            required: get_option('jack'))
+    endif
 endif
 
 frameworks = {}
@@ -97,6 +119,7 @@ framework_conditions = [
             'CoreGraphics',
             'AVKit',
             'Metal',
+            'IOSurface',
         ],
         'condition': host_system == 'darwin'
     },
@@ -162,35 +185,38 @@ ksuser_lib = cc.find_library('ksuser',
 
 # Helper libraries for modules
 # These are helper libraries used by some modules
+vlc_private_libs = []
 
 # PipeWire helper library
 if pipewire_dep.found()
-    libvlc_pipewire = shared_library('vlc_pipewire',
+    libvlc_pipewire = library('vlc_pipewire',
         files('audio_output/vlc_pipewire.c'),
         include_directories: [include_directories('audio_output'), vlc_include_dirs],
         dependencies: [libvlccore_dep, pipewire_dep],
         link_with: [vlc_libcompat],
         link_args: gc_sections_linkargs,
-        install: true,
         version: '0.0.0',
+        install: true,
         install_dir: pkglibdir_path,
     )
+    vlc_private_libs += libvlc_pipewire
 else
     libvlc_pipewire = disabler()
 endif
 
 # Pulse audio helper library
 if pulse_dep.found()
-    libvlc_pulse = shared_library('vlc_pulse',
+    libvlc_pulse = library('vlc_pulse',
         files('audio_output/vlcpulse.c'),
         include_directories: [include_directories('audio_output'), vlc_include_dirs],
         dependencies: [libvlccore_dep, pulse_dep],
         link_with: [vlc_libcompat],
         link_args: gc_sections_linkargs,
-        install: true,
         version: '0.0.0',
+        install: true,
         install_dir: pkglibdir_path,
     )
+    vlc_private_libs += libvlc_pulse
 else
     libvlc_pulse = disabler()
 endif
@@ -212,9 +238,6 @@ swresample_dep = dependency('libswresample', version: '>= 6.1.100', required: ge
 
 # Freetype, used by text_renderer and ASS access
 freetype_dep = dependency('freetype2', 'freetype', required: get_option('freetype'))
-
-# libdvbpsi, used by DVB access, TS demux and TS mux
-libdvbpsi_dep = dependency('libdvbpsi', version: '>= 1.2.0', required: get_option('libdvbpsi'))
 
 # ZVBI, used by Linsys SDI access and VBI/Teletext decoders
 zvbi_dep = dependency('zvbi-0.2', version: '>= 0.2.28', required: false)
@@ -480,7 +503,6 @@ foreach module : vlc_modules
         'shortname',
         'plugin_dir',
         'install',
-        'install_rpath',
     ]
     foreach key : module.keys()
         if key not in valid_dict_keys
@@ -504,15 +526,30 @@ foreach module : vlc_modules
         continue
     endif
 
-    common_args = [
-        '-DMODULE_STRING="@0@"'.format(module['name']),
-        '-DVLC_DYNAMIC_PLUGIN'
-    ]
-
+    module_string = '-DMODULE_STRING="@0@"'.format(module['name'])
+    module_name = '-DMODULE_NAME=' + module['name'].underscorify()
     kwargs = {}
+    foreach lang : ['c', 'cpp', 'objc', 'objcpp']
+        kwargs += {
+            lang + '_args' : [module.get(lang + '_args', []), module_string],
+            lang + '_shared_args' : '-DVLC_DYNAMIC_PLUGIN',
+            lang + '_static_args' : module_name,
+        }
+    endforeach
 
     if module.has_key('link_language')
         kwargs += { 'link_language': module.get('link_language') }
+    endif
+
+    # Private libraries live in lib/vlc, two levels above plugins/<category>.
+    module_libs = [module.get('link_with', []), vlc_libcompat]
+    if host_system not in ['windows', 'darwin', 'os/2']
+        foreach lib : vlc_private_libs
+            if module_libs.contains(lib)
+                kwargs += { 'install_rpath': '$ORIGIN/../..' }
+                break
+            endif
+        endforeach
     endif
 
     shortname = ''
@@ -530,21 +567,16 @@ foreach module : vlc_modules
     vlc_plugin = library(
         module['name'] + '_plugin',
         module['sources'] + win_extra_sources,
-        link_with: [module.get('link_with', []), vlc_libcompat],
+        link_with: module_libs,
         link_args: [module.get('link_args', []), symbolic_linkargs, gc_sections_linkargs, vlc_plugin_link_args],
         link_depends: [module.get('link_depends', []), vlc_plugin_link_depends],
         include_directories: [module.get('include_directories', []), vlc_include_dirs],
         dependencies: [module.get('dependencies', []), libvlccore_dep],
-        c_args: [module.get('c_args', []), common_args],
-        cpp_args: [module.get('cpp_args', []), common_args],
-        objc_args: [module.get('objc_args', []), common_args],
-        objcpp_args: [module.get('objcpp_args', []), common_args],
         nasm_args: [module.get('nasm_args', []), []],
         extra_files: module.get('extra_files', []),
         build_by_default: true,
         install: module.get('install', true),
         install_dir: plugin_dir,
-        install_rpath: module.get('install_rpath', ''),
         kwargs: kwargs,
         shortname: shortname,
     )

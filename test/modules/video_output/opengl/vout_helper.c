@@ -367,6 +367,8 @@ static void test_sphere(vlc_object_t *root, video_orientation_t orientation,
 
 int main(void)
 {
+    /* Some drivers are slow to create so many contexts */
+    setenv("VLC_TEST_TIMEOUT", "60", 0);
     test_init();
 
     const char * const vlc_argv[] = {

@@ -84,8 +84,14 @@ on_player_state_changed(vlc_player_t *player,
 {
     vlc_playlist_t *playlist = userdata;
 
-    if (new_state == VLC_PLAYER_STATE_STOPPED
-     && playlist->stopped_action == VLC_PLAYLIST_MEDIA_STOPPED_EXIT)
+    if (new_state != VLC_PLAYER_STATE_STOPPED)
+        return;
+
+    /* vlc_player_Stop() drops the next media, and the player does not notify
+     * the current one when it is started again: set what follows it now */
+    vlc_playlist_UpdateNextMedia(playlist);
+
+    if (playlist->stopped_action == VLC_PLAYLIST_MEDIA_STOPPED_EXIT)
         libvlc_Quit(vlc_object_instance(player));
 }
 

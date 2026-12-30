@@ -733,6 +733,11 @@ LIBVLC_API libvlc_media_t * libvlc_media_player_get_media( libvlc_media_player_t
  * current media, the next media will be opened from
  * libvlc_media_player_play(). If there is a current playing media, the next
  * media will be opened and played automatically.
+ * \note This function does nothing while the player waits for the previous media
+ * to stop, either to switch to the media passed to
+ * libvlc_media_player_set_media() or to play the same media again after
+ * libvlc_media_player_play(). Set the next media from the
+ * libvlc_media_player_cbs.on_media_changed callback.
  *
  * \param p_mi the Media Player
  * \param p_md the next Media. Afterwards the p_md can be safely destroyed.
@@ -743,7 +748,9 @@ LIBVLC_API void libvlc_media_player_set_next_media( libvlc_media_player_t *p_mi,
 /**
  * Get the next media to be played
  *
- * This function return the media set by libvlc_media_player_set_next_media()
+ * This function returns the media set by libvlc_media_player_set_next_media(),
+ * or the media that the player is switching to, until the previous one has
+ * stopped.
  *
  * \return the next media, or NULL if there is no next media
  */
@@ -790,9 +797,16 @@ LIBVLC_API void libvlc_media_player_pause ( libvlc_media_player_t *p_mi );
  * \note This function is asynchronous. In case of success, the user should
  * wait for the libvlc_media_player_cbs.on_state_changed callback to report the
  * libvlc_Stopped state to know when the stop is finished.
+ * \note The next media is dropped, but not a media passed to
+ * libvlc_media_player_set_media(). If libvlc_media_player_play() is called while
+ * the player is still stopping, that media is played if there is one. Otherwise
+ * the same media is played again, and a next media set in between is dropped
+ * too: set it from the libvlc_media_player_cbs.on_media_changed callback. After
+ * libvlc_media_player_set_media() with NULL, the next media is played instead,
+ * if any.
  *
  * \param p_mi the Media Player
- * \return 0 if the player is being stopped, -1 otherwise (no-op)
+ * \return 0 if the player is being stopped, -1 if it was not started
  * \version LibVLC 4.0.0 or later
  */
 LIBVLC_API int libvlc_media_player_stop_async ( libvlc_media_player_t *p_mi );

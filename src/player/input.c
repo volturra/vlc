@@ -274,7 +274,10 @@ vlc_player_input_HandleState(struct vlc_player_input *input,
             /* Assign the current date after the wait */
             player->last_eos = vlc_tick_now();
 
-            if (!player->deleting)
+            /* When the user stopped the player, the next media still follows
+             * the current one: do not open it. */
+            if (!player->deleting
+             && (player->started || vlc_player_IsSwitchingMedia(player)))
             {
                 vlc_player_OpenNextMedia(player);
                 /* It is possible to open several medias in a stopped state */

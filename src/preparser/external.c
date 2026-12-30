@@ -219,6 +219,13 @@ preparser_task_ExecCallback(struct preparser_task *task, int status)
     assert(task->item != NULL);
     assert(task->req_msg.type == VLC_PREPARSER_MSG_TYPE_REQ);
     struct vlc_preparser_msg *res_msg = &task->res_msg;
+    if (status == 0 && (res_msg->type != VLC_PREPARSER_MSG_TYPE_RES
+                     || res_msg->req_type != task->req_msg.req_type
+                     || res_msg->res.item == NULL
+                     || res_msg->res.item->psz_uri == NULL)) {
+        /* The external process replied to something else, or without the item */
+        status = VLC_EGENERIC;
+    }
     if (status != 0) {
         /* A canceled request can have a complete reply */
         vlc_preparser_msg_Clean(res_msg);
@@ -227,7 +234,6 @@ preparser_task_ExecCallback(struct preparser_task *task, int status)
         res_msg->res.item = input_item_Hold(task->item);
         res_msg->res.status = status;
     } else {
-        assert(task->req_msg.req_type == task->res_msg.req_type);
         input_item_Update(task->item, res_msg->res.item);
     }
 

@@ -67,7 +67,7 @@ struct vlc_gl_importer {
      *
      * Semantically, it represents the result of:
      *
-     *     mtx_stereo * get_transform_matrix() * mtx_coords_map * mtx_orientation
+     *     get_transform_matrix() * mtx_coords_map * mtx_stereo * mtx_orientation
      *
      * (The intermediate matrices are implicitly expanded to 3x3 with [0 0 1]
      * as the last row.)

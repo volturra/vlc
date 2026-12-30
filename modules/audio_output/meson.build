@@ -29,7 +29,6 @@ vlc_modules += {
     'sources' : files('pipewire.c'),
     'dependencies' : [m_lib, pipewire_dep],
     'link_with' : [libvlc_pipewire],
-    'install_rpath' : pkglibdir_path,
     'plugin_dir' : 'audio_output',
     'enabled' : pipewire_dep.found(),
 }
@@ -41,7 +40,6 @@ if pulse_dep.found()
         'sources' : files('pulse.c'),
         'dependencies' : [m_lib, pulse_dep],
         'link_with' : [libvlc_pulse],
-        'install_rpath' : pkglibdir_path,
         'plugin_dir' : 'audio_output',
     }
 endif
@@ -52,6 +50,16 @@ if alsa_dep.found()
         'name' : 'alsa',
         'sources' : files('alsa.c'),
         'dependencies' : [m_lib, alsa_dep],
+        'plugin_dir' : 'audio_output',
+    }
+endif
+
+# OSS playback needs the OSS 4 device enumeration API.
+if have_oss and cc.has_header_symbol('sys/soundcard.h', 'SNDCTL_SYSINFO')
+    vlc_modules += {
+        'name' : 'oss',
+        'sources' : files('oss.c', 'volume.h'),
+        'dependencies' : [m_lib, ossaudio_dep],
         'plugin_dir' : 'audio_output',
     }
 endif

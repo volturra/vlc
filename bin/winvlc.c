@@ -318,7 +318,7 @@ static const CLSID CLSID_VLCVerb =
     { 0x564c4320, 0x6d65, 0x6469, { 0x61, 0x20, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72 } };
 
 /* Class ID for the MSI: {564C4320-6D65-6469-6120-4D5349202020}
- * Must match VerbClsid in the MSI.
+ * Must match VerbClsid in extensions.wxs and the CLSID keys in product.wxs.
  * Each installer has its class, to remove only its own on uninstall,
  * and because "open" always plays with the MSI */
 static const CLSID CLSID_VLCVerbMSI =

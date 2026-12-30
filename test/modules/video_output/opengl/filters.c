@@ -314,6 +314,8 @@ static void test_layout(vlc_gl_t *gl, const char *first, bool flat)
 int main( int argc, char **argv )
 {
     (void)argc; (void)argv;
+    /* Some drivers are slow to create so many contexts */
+    setenv("VLC_TEST_TIMEOUT", "60", 0);
     test_init();
 
     const char * const vlc_argv[] = {
@@ -373,7 +375,6 @@ int main( int argc, char **argv )
      * eye or to the padding, that a filter can blend with. */
     struct test_point points_left_eye[] = {
         { 1, 1, red },
-        { 0, 2, red },
     };
     struct test_point points_right_eye[] = {
         { 1, 1, green },

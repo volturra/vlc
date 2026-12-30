@@ -109,8 +109,11 @@ static void test_opengl_offscreen(
     video_format_Init(&fmt, VLC_CODEC_RGBA);
     unsigned width = multiview == MULTIVIEW_STEREO_SBS ? 6 : 3;
     unsigned height = multiview == MULTIVIEW_STEREO_TB ? 6 : 3;
-    video_format_Setup(&fmt, VLC_CODEC_RGBA, width, height, width, height,
-                       1, 1);
+    /* An eye is a half of the visible picture, without the padding */
+    unsigned padding = multiview == MULTIVIEW_2D ? 0 : 4;
+    video_format_Setup(&fmt, VLC_CODEC_RGBA, width + padding, height + padding,
+                       width, height, 1, 1);
+    fmt.i_x_offset = fmt.i_y_offset = padding;
     fmt.multiview_mode = multiview;
     fmt.primaries = COLOR_PRIMARIES_UNDEF;
     fmt.space = COLOR_SPACE_UNDEF;
@@ -187,10 +190,12 @@ static void test_opengl_offscreen(
         memcpy(&picture->p[0].p_pixels[2 * 4], blue, sizeof(blue));
     }
     else
-        /* The left eye is red, the right one is green */
-        for (int i = 0; i < 3 * 3; i++)
-            memcpy(&picture->p[0].p_pixels[i / 3 * picture->p[0].i_pitch
-                                           + i % 3 * 4], red, sizeof(red));
+        /* The left eye is red, the right one is green, the padding is blue */
+        for (unsigned y = 0; y < height + padding; y++)
+            for (unsigned x = 0; x < width + padding; x++)
+                memcpy(&picture->p[0].p_pixels[y * picture->p[0].i_pitch + x * 4],
+                       x < padding || y < padding ? blue
+                       : x < padding + 3 && y < padding + 3 ? red : green, 4);
 
     ret = vlc_gl_filters_UpdatePicture(filters, picture);
     assert(ret == VLC_SUCCESS);
@@ -365,7 +370,7 @@ int main( int argc, char **argv )
 
     /* One eye is shown, with or without another filter: the left one, or the
      * one in the options of the renderer. The points are not next to the other
-     * eye, that a filter can blend with. */
+     * eye or to the padding, that a filter can blend with. */
     struct test_point points_left_eye[] = {
         { 1, 1, red },
         { 0, 2, red },

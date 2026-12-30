@@ -201,7 +201,7 @@ vlc_gl_importer_SetStereoMode(struct vlc_gl_importer *importer,
                               vlc_stereoscopic_mode_t stereo_mode)
 {
     float *matrix = importer->mtx_stereo;
-    float start; /* the left eye is in the first half of the texture */
+    float start; /* the left eye is in the first half of the picture */
 
     memcpy(matrix, MATRIX2x3_IDENTITY, sizeof(MATRIX2x3_IDENTITY));
     importer->pic_mtx_defined = false; /* compute it again */
@@ -333,21 +333,22 @@ MatrixMultiply(float out[static 2*3],
 static void
 UpdatePictureMatrix(struct vlc_gl_importer *importer)
 {
-    float tmp[2*3], transformed[2*3];
-    const float *in = tmp;
+    float eye[2*3], tmp[2*3];
 
-    /* tmp = mtx_coords_map * mtx_orientation */
-    MatrixMultiply(tmp, importer->mtx_coords_map, importer->mtx_orientation);
+    /* The eye is a part of the picture, not of the texture, that can have
+     * paddings: eye = mtx_stereo * mtx_orientation */
+    MatrixMultiply(eye, importer->mtx_stereo, importer->mtx_orientation);
+
+    /* tmp = mtx_coords_map * eye */
+    MatrixMultiply(tmp, importer->mtx_coords_map, eye);
 
     if (importer->mtx_transform_defined)
     {
-        /* transformed = mtx_transform * tmp */
-        MatrixMultiply(transformed, importer->mtx_transform, tmp);
-        in = transformed;
+        /* mtx_all = mtx_transform * tmp */
+        MatrixMultiply(importer->pic.mtx, importer->mtx_transform, tmp);
     }
-
-    /* mtx_all = mtx_stereo * in */
-    MatrixMultiply(importer->pic.mtx, importer->mtx_stereo, in);
+    else
+        memcpy(importer->pic.mtx, tmp, sizeof(tmp));
 }
 
 int

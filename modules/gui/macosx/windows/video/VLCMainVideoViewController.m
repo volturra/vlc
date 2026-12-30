@@ -661,6 +661,7 @@ static void VLCConfigurePlaybackGlassView(NSGlassEffectView *glass, NSView *cont
     }
 
     const bool floatOnTopEnabled = var_GetBool(voutThread, "video-on-top");
+    vout_Release(voutThread);
     self.floatOnTopIndicatorImageView.hidden = !floatOnTopEnabled;
 }
 

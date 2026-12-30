@@ -40,7 +40,6 @@ struct thread_sys_t
 
 /** Thread Run */
 static void* Run( void *data );
-static void FreeCommands( struct command_t *command );
 
 /**
  * Player listeners
@@ -51,24 +50,51 @@ OnCurrentMediaChanged(vlc_player_t *player,
                       input_item_t *new_media,
                       void *opaque)
 {
-    (void)player;
+    (void)player; (void)new_media;
     extension_t *ext = opaque;
     struct lua_extension *sys = ext->p_sys;
 
-    vlc_mutex_lock(&sys->running_lock);
-    // Change input
-    input_item_t *old = sys->p_item;
-    if (old)
-        input_item_Release(old);
-
-    if (new_media)
-        input_item_Hold(new_media);
-    sys->p_item = new_media;
+    /* The player is locked: do not wait for the running script, which may
+     * be waiting for the player. */
 
     // Tell the script the input changed
     if (sys->i_capabilities & EXT_INPUT_LISTENER)
         PushCommandUnique(ext, CMD_SET_INPUT);
-    vlc_mutex_unlock(&sys->running_lock);
+}
+
+/* MUST be called with the player locked */
+static void RemovePlayerListenerLocked(struct lua_extension *sys)
+{
+    if (sys->player_listener != NULL)
+    {
+        vlc_player_RemoveListener(sys->p_mgr->player, sys->player_listener);
+        sys->player_listener = NULL;
+    }
+}
+
+/* MUST be called without command_lock held */
+void RemovePlayerListener(extension_t *p_ext)
+{
+    struct lua_extension *sys = p_ext->p_sys;
+    vlc_player_t *player = sys->p_mgr->player;
+
+    vlc_player_Lock(player);
+    RemovePlayerListenerLocked(sys);
+    vlc_player_Unlock(player);
+}
+
+/* Forgets what was left by a thread that ended or was not started */
+static void ResetThread(struct lua_extension *sys)
+{
+    vlc_mutex_lock(&sys->command_lock);
+    FreeCommands(sys->command);
+    sys->command = NULL;
+    sys->b_exiting = true;
+    sys->b_activated = false;
+    sys->b_activating = false;
+    sys->b_deactivating = false;
+    vlc_mutex_unlock(&sys->command_lock);
+    sys->b_thread_running = false;
 }
 
 /**
@@ -84,23 +110,48 @@ int Activate(extension_t *p_ext)
     assert(sys != NULL);
     extensions_manager_t *mgr = sys->p_mgr;
 
+    if (sys->b_thread_running)
+    {
+        vlc_mutex_lock(&sys->command_lock);
+        bool killed = sys->b_exiting;
+        bool ended = sys->b_thread_ended;
+        vlc_mutex_unlock(&sys->command_lock);
+
+        if (killed)
+        {
+            /* Do not wait for a script that is still stuck */
+            if (!ended)
+                return VLC_EGENERIC;
+            vlc_join(sys->thread, NULL);
+            /* The watch timer kills the extension without removing its player
+             * listener, which would still queue commands */
+            RemovePlayerListener(p_ext);
+            ResetThread(sys);
+        }
+    }
+
     vlc_mutex_lock(&sys->command_lock);
     if (sys->b_activating)
     {
         vlc_mutex_unlock(&sys->command_lock);
         return VLC_SUCCESS;
     }
-    if (!sys->b_activated)
+    if (!sys->b_activated || sys->b_deactivating)
     {
-        /* Prepare first command */
-        assert(sys->command == NULL);
-        sys->command = calloc(1, sizeof(*sys->command));
-        if (!sys->command)
+        struct command_t *cmd = calloc(1, sizeof(*cmd));
+        if (!cmd)
         {
             vlc_mutex_unlock(&sys->command_lock);
             return VLC_ENOMEM;
         }
-        sys->command->i_command = CMD_ACTIVATE; /* No params */
+        cmd->i_command = CMD_ACTIVATE; /* No params */
+
+        /* A deactivation may still be queued: activate again after it */
+        struct command_t **last = &sys->command;
+        while (*last != NULL)
+            last = &(*last)->next;
+        *last = cmd;
+
         if (sys->b_thread_running)
         {
             vlc_debug(p_ext->logger, "Reactivating extension %s", p_ext->psz_title);
@@ -114,9 +165,10 @@ int Activate(extension_t *p_ext)
     {
         vlc_debug(p_ext->logger, "Activating extension '%s'", p_ext->psz_title);
         sys->b_exiting = false;
+        sys->b_thread_ended = false;
         if (vlc_clone(&sys->thread, Run, p_ext) != VLC_SUCCESS)
         {
-            sys->b_exiting = true;
+            ResetThread(sys);
             return VLC_ENOMEM;
         }
         sys->b_thread_running = true;
@@ -129,13 +181,22 @@ int Activate(extension_t *p_ext)
     };
 
     vlc_player_Lock(mgr->player);
-    struct vlc_player_listener_id *listener =
-        vlc_player_AddListener(mgr->player, &player_cbs, p_ext);
-    sys->player_listener = listener;
+    /* The activation may already have failed in the extension thread, which
+     * will not remove the listener again. */
+    vlc_mutex_lock(&sys->command_lock);
+    bool active = sys->b_activating
+               || (sys->b_activated && !sys->b_deactivating);
+    vlc_mutex_unlock(&sys->command_lock);
+    bool success = true;
+    if (active && sys->player_listener == NULL)
+    {
+        sys->player_listener =
+            vlc_player_AddListener(mgr->player, &player_cbs, p_ext);
+        success = sys->player_listener != NULL;
+    }
     vlc_player_Unlock(mgr->player);
 
-    /* The extension thread may already have removed it */
-    if (listener == NULL)
+    if (!success)
         goto error_listener;
 
     return VLC_SUCCESS;
@@ -145,10 +206,11 @@ error_listener:
     vlc_cond_signal(&sys->wait);
     vlc_mutex_unlock(&sys->command_lock);
     vlc_join(sys->thread, NULL);
+    ResetThread(sys);
     return VLC_ENOMEM;
 }
 
-static void FreeCommands( struct command_t *command )
+void FreeCommands( struct command_t *command )
 {
     while (command) {
         struct command_t *next = command->next;
@@ -168,6 +230,27 @@ static void FreeCommands( struct command_t *command )
         }
         free(command);
         command = next;
+    }
+}
+
+/* Drops the queued clicks: their widgets were destroyed with the Lua state.
+ * MUST be called with command_lock held, before the state is created again. */
+static void DropClicks( struct lua_extension *sys )
+{
+    vlc_mutex_assert(&sys->command_lock);
+
+    struct command_t **pp = &sys->command;
+    while (*pp != NULL)
+    {
+        struct command_t *cmd = *pp;
+        if (cmd->i_command == CMD_CLICK)
+        {
+            *pp = cmd->next;
+            cmd->next = NULL; /* for FreeCommands() */
+            FreeCommands(cmd);
+        }
+        else
+            pp = &cmd->next;
     }
 }
 
@@ -195,16 +278,24 @@ bool QueueDeactivateCommand( extension_t *p_ext )
     sys->b_activating = false;
     vlc_cond_signal(&sys->wait);
 
-    /* A second deactivation can be queued before the first one runs */
-    vlc_player_Lock(sys->p_mgr->player);
-    if (sys->player_listener != NULL)
-    {
-        vlc_player_RemoveListener(sys->p_mgr->player, sys->player_listener);
-        sys->player_listener = NULL;
-    }
-    vlc_player_Unlock(sys->p_mgr->player);
-
     return true;
+}
+
+/* Queues the deactivation and removes the player listener. The player stays
+ * locked, so that the listener of a new activation is not removed instead.
+ * MUST be called without command_lock held. */
+bool QueueDeactivation( extension_t *p_ext )
+{
+    struct lua_extension *sys = p_ext->p_sys;
+    vlc_player_t *player = sys->p_mgr->player;
+
+    vlc_player_Lock(player);
+    vlc_mutex_lock(&sys->command_lock);
+    bool b_success = QueueDeactivateCommand( p_ext );
+    vlc_mutex_unlock(&sys->command_lock);
+    RemovePlayerListenerLocked(sys);
+    vlc_player_Unlock(player);
+    return b_success;
 }
 
 /** Deactivate this extension: pushes immediate command and drops queued */
@@ -232,13 +323,13 @@ int Deactivate( extensions_manager_t *p_mgr, extension_t *p_ext )
         sys->p_progress_id = NULL;
         KillExtension(p_ext);
         vlc_mutex_unlock(&sys->command_lock);
+        RemovePlayerListener(p_ext);
         return VLC_SUCCESS;
     }
 
-    bool b_success = QueueDeactivateCommand( p_ext );
     vlc_mutex_unlock(&sys->command_lock);
 
-    return b_success ? VLC_SUCCESS : VLC_ENOMEM;
+    return QueueDeactivation( p_ext ) ? VLC_SUCCESS : VLC_ENOMEM;
 }
 
 /* MUST be called with command_lock held */
@@ -351,7 +442,13 @@ static void* Run( void *data )
 
     vlc_thread_set_name("vlc-lua-ext");
 
+    /* A killed extension keeps its state, start again from the script */
+    vlc_mutex_lock(&sys->running_lock);
+    lua_ExtensionCloseState( p_ext );
+    vlc_mutex_unlock(&sys->running_lock);
+
     vlc_mutex_lock(&sys->command_lock);
+    DropClicks(sys);
 
     while (!sys->b_exiting || (sys->command && sys->command->i_command == CMD_DEACTIVATE))
     {
@@ -387,14 +484,16 @@ static void* Run( void *data )
                 if( lua_ExecuteFunction( p_mgr, p_ext, "activate", LUA_END ) < 0 )
                 {
                     msg_Err( p_mgr, "Could not activate extension!" );
-                    vlc_mutex_lock(&sys->command_lock);
-                    QueueDeactivateCommand( p_ext );
-                    vlc_mutex_unlock(&sys->command_lock);
+                    QueueDeactivation( p_ext );
                     break;
                 }
                 vlc_mutex_lock(&sys->command_lock);
-                sys->b_activated = true;
-                sys->b_activating = false;
+                /* May have been killed meanwhile */
+                sys->b_activated = !sys->b_exiting;
+                /* If a deactivation is queued, b_activating belongs to a new
+                 * activation queued after it */
+                if (!sys->b_deactivating)
+                    sys->b_activating = false;
                 vlc_mutex_unlock(&sys->command_lock);
                 break;
             }
@@ -408,8 +507,13 @@ static void* Run( void *data )
                                 p_ext->psz_title);
                 }
                 vlc_mutex_lock(&sys->command_lock);
+                DropClicks(sys);
                 sys->b_activated = false;
+                /* Another deactivation can be queued after an activation */
                 sys->b_deactivating = false;
+                for (struct command_t *c = sys->command; c != NULL; c = c->next)
+                    if (c->i_command == CMD_DEACTIVATE)
+                        sys->b_deactivating = true;
                 vlc_mutex_unlock(&sys->command_lock);
                 break;
             }
@@ -481,6 +585,7 @@ static void* Run( void *data )
         vlc_timer_disarm(sys->timer);
     }
 
+    sys->b_thread_ended = true;
     vlc_mutex_unlock(&sys->command_lock);
     msg_Dbg( p_mgr, "Extension thread end: '%s'", p_ext->psz_title );
 

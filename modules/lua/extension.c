@@ -132,6 +132,9 @@ void Close_Extension( vlc_object_t *p_this )
             break;
         struct lua_extension *sys = p_ext->p_sys;
 
+        /* Still there if the extension is active or was killed */
+        RemovePlayerListener( p_ext );
+
         vlc_mutex_lock(&sys->command_lock);
         if (sys->b_activated && sys->p_progress_id == NULL &&
             !sys->b_deactivating)
@@ -153,12 +156,8 @@ void Close_Extension( vlc_object_t *p_this )
         if (sys->b_thread_running)
             vlc_join(sys->thread, NULL);
 
-        /* Clear Lua State */
-        if (sys->L)
-        {
-            lua_close(sys->L);
-            DestroyTable(sys);
-        }
+        FreeCommands( sys->command );
+        lua_ExtensionCloseState( p_ext );
 
         free( p_ext->psz_name );
         free( p_ext->psz_title );
@@ -518,8 +517,6 @@ static int Control(extensions_manager_t *p_mgr, int i_control,
 
         case EXTENSION_SET_INPUT:
         {
-            input_item_t *p_item = va_arg( args, struct input_item_t * );
-
             vlc_mutex_lock(&sys->command_lock);
             if (sys->b_exiting)
             {
@@ -528,22 +525,11 @@ static int Control(extensions_manager_t *p_mgr, int i_control,
             }
             vlc_mutex_unlock(&sys->command_lock);
 
-            vlc_mutex_lock(&sys->running_lock);
-
-            // Change input
-            input_item_t *old = sys->p_item;
-            if( old )
-                input_item_Release( old );
-
-            sys->p_item = p_item ? input_item_Hold(p_item) : NULL;
-
             // Tell the script the input changed
             if (sys->i_capabilities & EXT_INPUT_LISTENER)
             {
                 PushCommandUnique(ext, CMD_SET_INPUT);
             }
-
-            vlc_mutex_unlock(&sys->running_lock);
             break;
         }
         case EXTENSION_PLAYING_CHANGED:
@@ -570,6 +556,20 @@ static int Control(extensions_manager_t *p_mgr, int i_control,
     return VLC_SUCCESS;
 }
 
+/** Close the Lua state, if any. MUST be called without command_lock held, and
+ * while no script runs. The objects of the script use the table when they are
+ * collected, so it is destroyed last. */
+void lua_ExtensionCloseState( extension_t *p_ext )
+{
+    struct lua_extension *sys = p_ext->p_sys;
+
+    if (sys->L == NULL)
+        return;
+    lua_close(sys->L);
+    DestroyTable(sys);
+    sys->L = NULL;
+}
+
 int lua_ExtensionActivate( extensions_manager_t *p_mgr, extension_t *p_ext )
 {
     assert( p_mgr != NULL && p_ext != NULL );
@@ -581,13 +581,6 @@ int lua_ExtensionDeactivate( extensions_manager_t *p_mgr, extension_t *p_ext )
     assert( p_mgr != NULL && p_ext != NULL );
     struct lua_extension *sys = p_ext->p_sys;
 
-    // Unset and release input objects
-    if (sys->p_item)
-    {
-        input_item_Release(sys->p_item);
-        sys->p_item = NULL;
-    }
-
     if (sys->L == NULL)
         return VLC_SUCCESS;
 
@@ -595,10 +588,7 @@ int lua_ExtensionDeactivate( extensions_manager_t *p_mgr, extension_t *p_ext )
 
     int i_ret = lua_ExecuteFunction( p_mgr, p_ext, "deactivate", LUA_END );
 
-    /* Clear Lua State */
-    lua_close(sys->L);
-    DestroyTable(sys);
-    sys->L = NULL;
+    lua_ExtensionCloseState( p_ext );
 
     return i_ret;
 }
@@ -761,6 +751,10 @@ static lua_State* GetLuaState( extensions_manager_t *p_mgr,
     /* Under the command lock, see DestroyTable() */
     vlc_mutex_lock(&sys->command_lock);
     int ret = vlclua_fd_init(L, &sys->dtable);
+    /* Closed or killed before there was something to interrupt */
+    if (ret == 0 && sys->b_exiting
+     && (sys->b_activating || sys->b_deactivating))
+        vlclua_fd_interrupt(&sys->dtable);
     vlc_mutex_unlock(&sys->command_lock);
     if (ret != 0)
     {
@@ -805,8 +799,8 @@ static lua_State* GetLuaState( extensions_manager_t *p_mgr,
     {
         msg_Warn(p_mgr, "Error while setting the module "
                 "search path for %s", p_ext->psz_name);
-        DestroyTable(sys);
         lua_close(L);
+        DestroyTable(sys);
         return NULL;
     }
 
@@ -815,8 +809,8 @@ static lua_State* GetLuaState( extensions_manager_t *p_mgr,
     {
         msg_Warn(p_mgr, "Error loading script %s: %s", p_ext->psz_name,
                  lua_tostring(L, lua_gettop(L)));
-        DestroyTable(sys);
         lua_close(L);
+        DestroyTable(sys);
         return NULL;
     }
 
@@ -976,17 +970,10 @@ int lua_ExtensionTriggerMenu( extensions_manager_t *p_mgr,
 static int TriggerExtension( extensions_manager_t *p_mgr,
                              extension_t *p_ext )
 {
-    struct lua_extension *sys = p_ext->p_sys;
-
     int i_ret = lua_ExecuteFunction( p_mgr, p_ext, "trigger", LUA_END );
 
     /* Close lua state for trigger-only extensions */
-    if (sys->L)
-    {
-        DestroyTable(sys);
-        lua_close(sys->L);
-    }
-    sys->L = NULL;
+    lua_ExtensionCloseState( p_ext );
 
     return i_ret;
 }
@@ -1023,11 +1010,8 @@ extension_t *vlclua_extension_get( lua_State *L )
 int vlclua_extension_deactivate( lua_State *L )
 {
     extension_t *p_ext = vlclua_extension_get( L );
-    struct lua_extension *sys = p_ext->p_sys;
 
-    vlc_mutex_lock(&sys->command_lock);
-    bool b_ret = QueueDeactivateCommand( p_ext );
-    vlc_mutex_unlock(&sys->command_lock);
+    bool b_ret = QueueDeactivation( p_ext );
     return ( b_ret == true ) ? 1 : 0;
 }
 

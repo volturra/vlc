@@ -73,9 +73,8 @@ struct lua_extension
     vlc_mutex_t running_lock;
     vlc_cond_t wait;
 
-    /* The item this extension should use for vlc.input
-     * or NULL if it should use playlist's current input */
-    struct input_item_t *p_item;
+    /* Protected by the player lock. Take the player lock before the command
+     * lock, never after it. */
     struct vlc_player_listener_id *player_listener;
 
     extensions_manager_t *p_mgr;     ///< Parent
@@ -94,6 +93,7 @@ struct lua_extension
     bool b_exiting;
 
     bool b_thread_running; //< Only accessed out of the extension thread.
+    bool b_thread_ended; ///< Protected by the command lock
     bool b_activated; ///< Protected by the command lock
     bool b_activating; ///< Protected by the command lock
     bool b_deactivating; ///< Protected by the command lock
@@ -102,7 +102,10 @@ struct lua_extension
 /* Extensions: manager functions */
 int Activate(extension_t *);
 int Deactivate( extensions_manager_t *p_mgr, extension_t * );
+void FreeCommands( struct command_t *command );
 bool QueueDeactivateCommand( extension_t *p_ext );
+bool QueueDeactivation( extension_t *p_ext );
+void RemovePlayerListener( extension_t *p_ext );
 void KillExtension(extension_t *p_ext);
 int PushCommand__( extension_t *ext, bool unique, command_type_e cmd, va_list options );
 static inline int PushCommand( extension_t *ext, int cmd, ... )
@@ -125,6 +128,7 @@ static inline int PushCommandUnique( extension_t *ext, int cmd, ... )
 /* Lua specific functions */
 void vlclua_extension_set( lua_State *L, extension_t * );
 extension_t *vlclua_extension_get( lua_State *L );
+void lua_ExtensionCloseState( extension_t * );
 int lua_ExtensionActivate( extensions_manager_t *, extension_t * );
 int lua_ExtensionDeactivate( extensions_manager_t *, extension_t * );
 int lua_ExecuteFunctionVa( extensions_manager_t *p_mgr, extension_t *p_ext,

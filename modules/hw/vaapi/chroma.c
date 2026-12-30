@@ -290,6 +290,8 @@ FillVAImageFromPicture(VAImage *dest_img, uint8_t *dest_buf,
                          src->format.i_height, cache);
         break;
     }
+    case VLC_CODEC_Y210:
+    case VLC_CODEC_Y212:
     case VLC_CODEC_VUYX:
     case VLC_CODEC_Y410:
     case VLC_CODEC_Y412:
@@ -339,19 +341,19 @@ UploadSurface(filter_t *filter, picture_t *src)
 
     if (vlc_vaapi_MapBuffer(VLC_OBJECT(filter), va_dpy,
                             dest_img.buf, &dest_buf))
-        goto error;
+        goto error_image;
 
     FillVAImageFromPicture(&dest_img, dest_buf, dest_pic,
                            src, &p_sys->cache);
 
     if (vlc_vaapi_UnmapBuffer(VLC_OBJECT(filter), va_dpy, dest_img.buf))
-        goto error;
+        goto error_image;
 
     if (p_sys->derive_failed &&
         vaPutImage(va_dpy, vlc_vaapi_PicGetSurface(dest_pic), dest_img.image_id,
                    0, 0, dest_pic->format.i_width, dest_pic->format.i_height,
                    0, 0, dest_pic->format.i_width, dest_pic->format.i_height))
-        goto error;
+        goto error_image;
 
     if (vlc_vaapi_DestroyImage(VLC_OBJECT(filter),
                                va_dpy, dest_img.image_id))
@@ -361,6 +363,8 @@ ret:
     picture_Release(src);
     return dest_pic;
 
+error_image:
+    vlc_vaapi_DestroyImage(VLC_OBJECT(filter), va_dpy, dest_img.image_id);
 error:
     picture_Release(dest_pic);
     dest_pic = NULL;

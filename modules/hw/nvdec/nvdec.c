@@ -628,7 +628,9 @@ static void QueueCaptions(decoder_t *p_dec, const block_t *p_block)
     size_t i_nal;
     while (hxxx_annexb_iterate_next(&it, &p_nal, &i_nal))
     {
-        if (b_hevc ? i_nal >= 2 && (hevc_getNALType(p_nal) == HEVC_NAL_PREF_SEI ||
+        /* Like the packetizer, ignore the other HEVC layers */
+        if (b_hevc ? i_nal >= 2 && hevc_getNALLayer(p_nal) == 0 &&
+                                   (hevc_getNALType(p_nal) == HEVC_NAL_PREF_SEI ||
                                     hevc_getNALType(p_nal) == HEVC_NAL_SUFF_SEI)
                    : i_nal >= 1 && h264_getNALType(p_nal) == H264_NAL_SEI)
             HxxxParseSEI(p_nal, i_nal, b_hevc ? 2 : 1,

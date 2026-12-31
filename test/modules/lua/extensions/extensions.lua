@@ -6,6 +6,7 @@ function descriptor()
     shortdesc = "Test example",
     description = "Test description",
     capabilities = {
+        "menu",
         "input-listener",
         "meta-listener",
         "playing-listener",
@@ -69,6 +70,15 @@ function trigger_menu(id)
   dialog:add_button("replace", click_replace)
   button = dialog:add_button("deleted", click_deleted)
   dialog:show()
+end
+
+-- Runs in the thread that asks for the menu
+function menu()
+  signal_test("menu")
+  dialog = nil
+  button = nil
+  collectgarbage()
+  return { "Show the dialog" }
 end
 
 -- There is no vlc table when the script is scanned

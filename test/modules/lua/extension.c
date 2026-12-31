@@ -185,6 +185,20 @@ static int OnDeletedClick(vlc_object_t *obj, const char *name,
     return VLC_SUCCESS;
 }
 
+/* Called from the script, before it destroys the dialog */
+static int OnMenu(vlc_object_t *obj, const char *name,
+        vlc_value_t oldv, vlc_value_t newv, void *opaque)
+{
+    (void)obj; (void)name; (void)oldv; (void)newv;
+    struct dialog_ctx *ctx = opaque;
+
+    ClickButton(ctx, BUTTON_DELETED);
+    /* Let the extension thread take the click from the queue. It then waits
+     * for the end of the script. */
+    vlc_tick_sleep(VLC_TICK_FROM_MS(100));
+    return VLC_SUCCESS;
+}
+
 /* Destroys widgets while clicks on them are queued */
 static void TestDestroyedWidgets(extensions_manager_t *mgr, extension_t *ext)
 {
@@ -216,11 +230,28 @@ static void TestDestroyedWidgets(extensions_manager_t *mgr, extension_t *ext)
     assert(ctx.clicks == 2);
     assert(ctx.deleted_clicks == 0);
 
+    /* Destroy the dialog from this thread, while the extension thread is about
+     * to handle a click on it */
+    var_AddCallback(libvlc, "test-lua-menu", OnMenu, &ctx);
+    char **titles = NULL;
+    uint16_t *ids = NULL;
+    int ret = extension_GetMenu(mgr, ext, &titles, &ids);
+    assert(ret == VLC_SUCCESS);
+    assert(ctx.dialog == NULL);
+    for (size_t i = 0; titles[i] != NULL; i++)
+        free(titles[i]);
+    free(titles);
+    free(ids);
+    var_DelCallback(libvlc, "test-lua-menu", OnMenu, &ctx);
+
+    extension_MetaChanged(mgr, ext);
+    vlc_sem_wait(&ctx.sem_meta);
+    assert(ctx.deleted_clicks == 0);
+
     var_DelCallback(libvlc, "test-lua-click", OnClick, &ctx);
     var_DelCallback(libvlc, "test-lua-click-deleted", OnDeletedClick, &ctx);
     var_DelCallback(libvlc, "test-lua-meta-changed", OnLuaEventTriggered,
                     &ctx.sem_meta);
-    /* The script only deletes its last dialog when it is deactivated */
     vlc_dialog_provider_set_ext_callback(mgr, NULL, NULL);
 }
 
@@ -234,6 +265,7 @@ static int OpenIntf(vlc_object_t *root)
     var_Create(libvlc, "test-lua-block", VLC_VAR_BOOL);
     var_Create(libvlc, "test-lua-click", VLC_VAR_STRING | VLC_VAR_ISCOMMAND);
     var_Create(libvlc, "test-lua-click-deleted", VLC_VAR_STRING | VLC_VAR_ISCOMMAND);
+    var_Create(libvlc, "test-lua-menu", VLC_VAR_STRING | VLC_VAR_ISCOMMAND);
     var_Create(libvlc, "test-lua-meta-changed", VLC_VAR_STRING | VLC_VAR_ISCOMMAND);
 
     intf_thread_t *intf = (intf_thread_t*)root;

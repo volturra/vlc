@@ -40,6 +40,7 @@
 #include <vlc_player.h>
 #include <vlc_extensions.h>
 #include <vlc_input_item.h>
+#include <vlc_dialog.h>
 
 #include <limits.h>
 
@@ -121,6 +122,108 @@ static void TestBlockedLoad(extensions_manager_t *mgr, vlc_sem_t *sem_load,
     input_item_Release(item);
 }
 
+/* Buttons of the dialog of the script, in the order of their creation */
+enum
+{
+    BUTTON_DELETE,
+    BUTTON_REPLACE,
+    BUTTON_DELETED,
+};
+
+struct dialog_ctx
+{
+    extension_dialog_t *dialog;
+    unsigned clicks;
+    unsigned deleted_clicks;
+    vlc_sem_t sem_update;
+    vlc_sem_t sem_meta;
+};
+
+static void OnDialogUpdate(extension_dialog_t *dialog, void *opaque)
+{
+    struct dialog_ctx *ctx = opaque;
+
+    /* There is no UI to release: p_sys_intf is never set */
+    ctx->dialog = dialog->b_kill ? NULL : dialog;
+    vlc_sem_post(&ctx->sem_update);
+}
+
+static void ClickButton(struct dialog_ctx *ctx, int button)
+{
+    extension_dialog_t *dialog = ctx->dialog;
+    assert(dialog != NULL);
+    assert(button < dialog->widgets.i_size);
+    extension_WidgetClicked(dialog, dialog->widgets.p_elems[button]);
+}
+
+/* Called from the script, before it destroys widgets */
+static int OnClick(vlc_object_t *obj, const char *name,
+        vlc_value_t oldv, vlc_value_t newv, void *opaque)
+{
+    (void)obj; (void)name; (void)oldv; (void)newv;
+    struct dialog_ctx *ctx = opaque;
+
+    switch (ctx->clicks++)
+    {
+        case 0: /* The script deletes BUTTON_DELETED only */
+            ClickButton(ctx, BUTTON_DELETED);
+            ClickButton(ctx, BUTTON_REPLACE);
+            break;
+        case 1: /* The script replaces the dialog */
+            ClickButton(ctx, BUTTON_DELETE);
+            break;
+    }
+    return VLC_SUCCESS;
+}
+
+static int OnDeletedClick(vlc_object_t *obj, const char *name,
+        vlc_value_t oldv, vlc_value_t newv, void *opaque)
+{
+    (void)obj; (void)name; (void)oldv; (void)newv;
+    struct dialog_ctx *ctx = opaque;
+    ctx->deleted_clicks++;
+    return VLC_SUCCESS;
+}
+
+/* Destroys widgets while clicks on them are queued */
+static void TestDestroyedWidgets(extensions_manager_t *mgr, extension_t *ext)
+{
+    vlc_object_t *libvlc = (vlc_object_t *)vlc_object_instance(mgr);
+    struct dialog_ctx ctx = { .dialog = NULL };
+    vlc_sem_init(&ctx.sem_update, 0);
+    vlc_sem_init(&ctx.sem_meta, 0);
+
+    vlc_dialog_provider_set_ext_callback(mgr, OnDialogUpdate, &ctx);
+    var_AddCallback(libvlc, "test-lua-click", OnClick, &ctx);
+    var_AddCallback(libvlc, "test-lua-click-deleted", OnDeletedClick, &ctx);
+    var_AddCallback(libvlc, "test-lua-meta-changed", OnLuaEventTriggered,
+                    &ctx.sem_meta);
+
+    extension_TriggerMenu(mgr, ext, 1);
+    vlc_sem_wait(&ctx.sem_update);
+    ClickButton(&ctx, BUTTON_DELETE);
+
+    /* Wait for the widget deletion, then for the deletion of the dialog and
+     * the creation of the new one */
+    for (int i = 0; i < 3; i++)
+        vlc_sem_wait(&ctx.sem_update);
+
+    /* This is queued after all the clicks */
+    extension_MetaChanged(mgr, ext);
+    vlc_sem_wait(&ctx.sem_meta);
+
+    /* Only the clicks on the living widgets reached the script */
+    assert(ctx.clicks == 2);
+    assert(ctx.deleted_clicks == 0);
+
+    var_DelCallback(libvlc, "test-lua-click", OnClick, &ctx);
+    var_DelCallback(libvlc, "test-lua-click-deleted", OnDeletedClick, &ctx);
+    var_DelCallback(libvlc, "test-lua-meta-changed", OnLuaEventTriggered,
+                    &ctx.sem_meta);
+    /* The script only deletes its last dialog when it is deactivated */
+    vlc_dialog_provider_set_ext_callback(mgr, NULL, NULL);
+}
+
 static int OpenIntf(vlc_object_t *root)
 {
     vlc_object_t *libvlc = (vlc_object_t*)vlc_object_instance(root);
@@ -129,6 +232,9 @@ static int OpenIntf(vlc_object_t *root)
     var_Create(libvlc, "test-lua-input-changed", VLC_VAR_STRING | VLC_VAR_ISCOMMAND);
     var_Create(libvlc, "test-lua-load", VLC_VAR_STRING | VLC_VAR_ISCOMMAND);
     var_Create(libvlc, "test-lua-block", VLC_VAR_BOOL);
+    var_Create(libvlc, "test-lua-click", VLC_VAR_STRING | VLC_VAR_ISCOMMAND);
+    var_Create(libvlc, "test-lua-click-deleted", VLC_VAR_STRING | VLC_VAR_ISCOMMAND);
+    var_Create(libvlc, "test-lua-meta-changed", VLC_VAR_STRING | VLC_VAR_ISCOMMAND);
 
     intf_thread_t *intf = (intf_thread_t*)root;
     extensions_manager_t *mgr =
@@ -178,6 +284,8 @@ static int OpenIntf(vlc_object_t *root)
     vlc_sem_wait(&sem_activate);
     while (!extension_IsActivated(mgr, ext))
         vlc_tick_sleep(VLC_TICK_FROM_MS(10));
+
+    TestDestroyedWidgets(mgr, ext);
 
     extension_Deactivate(mgr, ext);
     vlc_sem_wait(&sem_deactivate);

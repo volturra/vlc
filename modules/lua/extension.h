@@ -103,6 +103,7 @@ struct lua_extension
 int Activate(extension_t *);
 int Deactivate( extensions_manager_t *p_mgr, extension_t * );
 void FreeCommands( struct command_t *command );
+void DropWidgetClicks( extension_t *p_ext, const extension_widget_t *p_widget );
 bool QueueDeactivateCommand( extension_t *p_ext );
 bool QueueDeactivation( extension_t *p_ext );
 void RemovePlayerListener( extension_t *p_ext );

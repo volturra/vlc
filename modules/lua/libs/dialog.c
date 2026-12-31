@@ -41,6 +41,7 @@
 
 #include "../vlc.h"
 #include "../libs.h"
+#include "../extension.h"
 
 #include "assert.h"
 
@@ -583,6 +584,7 @@ static int vlclua_dialog_delete( lua_State *L )
     {
         if( !p_widget )
             continue;
+        DropWidgetClicks( p_dlg->p_sys, p_widget );
         free( p_widget->psz_text );
 
         /* Free data */
@@ -1375,6 +1377,7 @@ static int DeleteWidget( extension_dialog_t *p_dialog,
         return VLC_EGENERIC;
 
     ARRAY_REMOVE( p_dialog->widgets, pos );
+    DropWidgetClicks( p_dialog->p_sys, p_widget );
 
     /* Now free the data */
     free( p_widget->p_sys );

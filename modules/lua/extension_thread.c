@@ -233,9 +233,10 @@ void FreeCommands( struct command_t *command )
     }
 }
 
-/* Drops the queued clicks: their widgets were destroyed with the Lua state.
- * MUST be called with command_lock held, before the state is created again. */
-static void DropClicks( struct lua_extension *sys )
+/* Drops the queued clicks on a widget, or on all of them if it is NULL.
+ * MUST be called with command_lock held. */
+static void DropClicks( struct lua_extension *sys,
+                        const extension_widget_t *p_widget )
 {
     vlc_mutex_assert(&sys->command_lock);
 
@@ -243,7 +244,8 @@ static void DropClicks( struct lua_extension *sys )
     while (*pp != NULL)
     {
         struct command_t *cmd = *pp;
-        if (cmd->i_command == CMD_CLICK)
+        if (cmd->i_command == CMD_CLICK
+         && (p_widget == NULL || cmd->data[0] == p_widget))
         {
             *pp = cmd->next;
             cmd->next = NULL; /* for FreeCommands() */
@@ -252,6 +254,17 @@ static void DropClicks( struct lua_extension *sys )
         else
             pp = &cmd->next;
     }
+}
+
+/* MUST be called without command_lock held, once the UI has released the
+ * widget and before it is freed */
+void DropWidgetClicks( extension_t *p_ext, const extension_widget_t *p_widget )
+{
+    struct lua_extension *sys = p_ext->p_sys;
+
+    vlc_mutex_lock(&sys->command_lock);
+    DropClicks(sys, p_widget);
+    vlc_mutex_unlock(&sys->command_lock);
 }
 
 bool QueueDeactivateCommand( extension_t *p_ext )
@@ -448,7 +461,8 @@ static void* Run( void *data )
     vlc_mutex_unlock(&sys->running_lock);
 
     vlc_mutex_lock(&sys->command_lock);
-    DropClicks(sys);
+    /* The widgets were destroyed with the Lua state */
+    DropClicks(sys, NULL);
 
     while (!sys->b_exiting || (sys->command && sys->command->i_command == CMD_DEACTIVATE))
     {
@@ -507,7 +521,7 @@ static void* Run( void *data )
                                 p_ext->psz_title);
                 }
                 vlc_mutex_lock(&sys->command_lock);
-                DropClicks(sys);
+                DropClicks(sys, NULL);
                 sys->b_activated = false;
                 /* Another deactivation can be queued after an activation */
                 sys->b_deactivating = false;

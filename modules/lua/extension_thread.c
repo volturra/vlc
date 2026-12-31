@@ -233,12 +233,18 @@ void FreeCommands( struct command_t *command )
     }
 }
 
-/* Drops the queued clicks on a widget, or on all of them if it is NULL.
+/* Drops the queued clicks on a widget, or on all of them if it is NULL. The
+ * thread may have taken a click already, and wait for running_lock.
  * MUST be called with command_lock held. */
 static void DropClicks( struct lua_extension *sys,
                         const extension_widget_t *p_widget )
 {
     vlc_mutex_assert(&sys->command_lock);
+
+    struct command_t *current = sys->current;
+    if (current != NULL && current->i_command == CMD_CLICK
+     && (p_widget == NULL || current->data[0] == p_widget))
+        current->data[0] = NULL;
 
     struct command_t **pp = &sys->command;
     while (*pp != NULL)
@@ -476,6 +482,7 @@ static void* Run( void *data )
         }
         sys->command = cmd->next;
         cmd->next = NULL; /* unlink command (for FreeCommands()) */
+        sys->current = cmd;
         // Create watch timer
         vlc_timer_schedule(sys->timer, false, WATCH_TIMER_PERIOD,
                            VLC_TIMER_FIRE_ONCE);
@@ -540,8 +547,14 @@ static void* Run( void *data )
 
             case CMD_CLICK:
             {
+                /* Widgets are only destroyed with running_lock held */
                 extension_widget_t *p_widget = cmd->data[0];
-                assert( p_widget );
+                if( p_widget == NULL )
+                {
+                    vlc_debug(p_ext->logger, "Dropping click on a destroyed "
+                              "widget of '%s'", p_ext->psz_name);
+                    break;
+                }
                 vlc_debug(p_ext->logger, "Clicking '%s': '%s'",
                          p_ext->psz_name, p_widget->psz_text);
                 if( lua_ExtensionWidgetClick( p_mgr, p_ext, p_widget ) < 0 )
@@ -587,9 +600,9 @@ static void* Run( void *data )
         }
         vlc_mutex_unlock(&sys->running_lock);
 
-        FreeCommands( cmd );
-
         vlc_mutex_lock(&sys->command_lock);
+        sys->current = NULL;
+        FreeCommands( cmd );
         // Reset watch timer and timestamp
         if (sys->p_progress_id != NULL)
         {

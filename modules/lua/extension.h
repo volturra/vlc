@@ -85,6 +85,8 @@ struct lua_extension
         void *data[10];         ///< Optional void* arguments
         struct command_t *next; ///< Next command
     } *command;
+    /* Command taken from the queue by the thread, protected by command_lock */
+    struct command_t *current;
 
     // The two following booleans are protected by command_lock
     vlc_dialog_id *p_progress_id;
